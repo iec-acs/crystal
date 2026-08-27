@@ -1,8 +1,8 @@
-# Crystal AI v0.1.2
+# Crystal AI v0.1.3
 
 A browser-first crystallography workbench designed for deployment on Vercel with optional Supabase persistence and optional Gemini explanations.
 
-## v0.1.2 features
+## v0.1.3 features
 
 - Local CIF upload / drag-and-drop (the file is not uploaded automatically)
 - NGL 3D viewer with asymmetric-unit, unit-cell, and supercell modes
@@ -19,7 +19,7 @@ A browser-first crystallography workbench designed for deployment on Vercel with
 
 ## Scientific boundary
 
-Crystal AI v0.1.2 is a teaching/workbench MVP, not a refinement package. The XRD intensities use CIF coordinates/occupancies plus a simple atomic-number-based scattering proxy and optional isotropic displacement attenuation. Full form factors, complete space-group extinction logic, multiplicity treatment, preferred orientation, microstrain, instrumental broadening, and refinement are outside v0.1.2.
+Crystal AI v0.1.3 is a teaching/workbench MVP, not a refinement package. The XRD intensities use CIF coordinates/occupancies plus a simple atomic-number-based scattering proxy and optional isotropic displacement attenuation. Full form factors, complete space-group extinction logic, multiplicity treatment, preferred orientation, microstrain, instrumental broadening, and refinement are outside v0.1.3.
 
 If a CIF does not contain an explicit symmetry-operation loop, the local XRD helper uses lattice-centering rules only. NGL can still use crystallographic metadata for its own UNITCELL/SUPERCELL rendering.
 
@@ -42,11 +42,11 @@ Neither Supabase nor an AI key is required for the crystallography tabs.
 In `.env.local`:
 
 ```env
-GOOGLE_GENERATIVE_AI_API_KEY=your_key
-GOOGLE_GENERATIVE_AI_MODEL=gemini-2.5-flash
+GROQ_API_KEY=your_key
+GROQ_MODEL=openai/gpt-oss-120b
 ```
 
-The API route sends a bounded JSON summary of the loaded CIF and deterministic app calculations. The prompt instructs the model not to recalculate or invent missing crystallographic facts.
+The API route sends a bounded JSON summary of the loaded CIF and deterministic app calculations to Groq from the server. The Groq key never goes to the browser. The prompt instructs the model not to recalculate or invent missing crystallographic facts.
 
 ## Optional Supabase
 
@@ -82,7 +82,7 @@ Browser
   ├─ approximate XRD
   └─ CIF Doctor
         │
-        ├─ optional POST /api/ai -> Vercel AI SDK -> Gemini
+        ├─ optional POST /api/ai -> Groq Chat Completions API
         └─ optional Supabase -> Auth + Postgres + private CIF Storage
 ```
 
@@ -98,11 +98,11 @@ The compute-heavy interactive crystallography stays client-side to keep the clou
 - literature RAG with pgvector and citations
 - better X-ray atomic form factors
 
-## v0.1.2 deployment note
+## v0.1.3 deployment note
 For stable Supabase magic-link callbacks on Vercel, also set:
 
 ```env
 NEXT_PUBLIC_SITE_URL=https://crystal-ecru.vercel.app
 ```
 
-Supabase Free's built-in SMTP is for testing: it sends only to authorized project-team addresses unless custom SMTP is configured, and it is rate-limited. v0.1.2 surfaces these errors instead of silently appearing to fail.
+Supabase Free's built-in SMTP is for testing: it sends only to authorized project-team addresses unless custom SMTP is configured, and it is rate-limited. v0.1.3 surfaces these errors instead of silently appearing to fail.

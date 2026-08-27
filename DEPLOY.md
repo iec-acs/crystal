@@ -6,7 +6,7 @@
 - Build command: `npm run build`
 - Node.js: 22+
 - Required env vars: none for local scientific core
-- Optional AI env: `GOOGLE_GENERATIVE_AI_API_KEY`, `GOOGLE_GENERATIVE_AI_MODEL`
+- Optional AI env: `GROQ_API_KEY`, optional `GROQ_MODEL=openai/gpt-oss-120b`
 - Optional cloud env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 
 ## Supabase

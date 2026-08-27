@@ -4,7 +4,7 @@ Checked for v0.1.2 on 2026-08-27.
 
 - Next.js 16.3.3: current Active LTS security release referenced by the official Next.js blog.
 - React / React DOM 19.2.8: current stable npm release.
-- Vercel AI SDK `ai` 7.0.83 and `@ai-sdk/google` 4.0.54: current npm releases. The implementation uses `streamText()` and `toTextStreamResponse()` with the Google provider.
+- Groq Chat Completions API: the optional context-aware explainer calls `https://api.groq.com/openai/v1/chat/completions` from the server using a server-only `GROQ_API_KEY`. Default model: `openai/gpt-oss-120b`.
 - Supabase JS 2.112.4: current npm release. The app uses browser Auth, Postgres inserts, and Storage upload.
 - NGL 2.4.0 (MIT): browser molecular/crystal visualization. NGL documents `ball+stick` and `unitcell` representations and crystallographic `UNITCELL` / `SUPERCELL` assemblies.
 

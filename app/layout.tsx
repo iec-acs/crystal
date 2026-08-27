@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Crystal AI v0.2.0',
+  title: 'Crystal AI v0.2.2',
   description: 'A browser-first crystallography workbench with COD search, reciprocal space, comparisons, literature retrieval, optional Groq AI and Supabase sharing.',
 };
 

@@ -48,7 +48,7 @@ _atom_site_occupancy
 Na1 Na 4 a m-3m 0 0 0 1
 Cl1 Cl 4 b m-3m 0.5 0.5 0.5 1`;
 
-const tabs=['Structure','Symmetry','XRD + planes','Reciprocal','H-bonds','Wyckoff','Compare','COD search','Literature RAG','CIF Doctor','Crystal AI'] as const;
+const tabs=['Structure','Symmetry','XRD + planes','Reciprocal','H-bonds','Wyckoff','Compare','Literature RAG','CIF Doctor','Crystal AI'] as const;
 type Tab=typeof tabs[number];
 
 function fmt(v:number|undefined,d=3){return v===undefined?'—':v.toFixed(d)}
@@ -109,7 +109,7 @@ export function CrystalWorkbench(){
   };
   const choosePeak=(r:Reflection)=>{setSelected(r);setH(r.h);setK(r.k);setL(r.l);};
   const chooseReciprocal=(hh:number,kk:number,ll:number)=>{setH(hh);setK(kk);setL(ll);const hit=reflections.find(r=>r.h===hh&&r.k===kk&&r.l===ll);if(hit)setSelected(hit);};
-  const loadCodRecord=(text:string,name:string,record:CodRecord)=>{setCifText(text);setFileName(name);setSelected(undefined);setSavedProjectId(undefined);setSavedStructureId(undefined);setShared(false);setSourceMeta({type:'external',id:record.id,url:`https://www.crystallography.net/cod/${record.id}.html`});setTab('Structure');setCloudMessage(`Loaded COD ${record.id}. Nothing is saved until you choose Save project.`);};
+  const loadCodRecord=(text:string,name:string,record:CodRecord)=>{setCifText(text);setFileName(name);setSelected(undefined);setSavedProjectId(undefined);setSavedStructureId(undefined);setShared(false);setSourceMeta({type:'external',id:record.id,url:`https://www.crystallography.net/cod/${record.id}.html`});setTab('Structure');setCloudMessage(`Loaded COD ${record.id}. Nothing is saved until you choose Save project.`);setTimeout(()=>document.getElementById('active-structure')?.scrollIntoView({behavior:'smooth',block:'start'}),40);};
 
   const signIn=async()=>{
     const sb=getSupabase();
@@ -196,19 +196,26 @@ export function CrystalWorkbench(){
 
   return <main className="appShell">
     <header className="hero">
-      <div><div className="eyebrow">I&amp;EC COMMUNITY TOOL · v0.2.0</div><h1>◆ Crystal AI</h1><p>Upload a CIF or retrieve COD. Explore packing, symmetry, reciprocal space, H-bonds, Wyckoff orbits, diffraction, comparisons and literature-grounded explanations.</p></div>
+      <div><div className="eyebrow">I&amp;EC COMMUNITY TOOL · v0.2.2</div><h1>◆ Crystal AI</h1><p>Upload a CIF or retrieve COD. Explore packing, symmetry, reciprocal space, H-bonds, Wyckoff orbits, diffraction, comparisons and literature-grounded explanations.</p></div>
       <div className="heroStatus"><span className="liveDot"/> Browser-first crystallography<br/><small>{supabaseConfigured()?'Supabase ready':'Cloud optional'} · AI optional</small></div>
     </header>
 
-    <section className="launchGrid">
-      <label className="dropZone" onDragOver={e=>{e.preventDefault();e.currentTarget.classList.add('drag')}} onDragLeave={e=>e.currentTarget.classList.remove('drag')} onDrop={e=>{e.preventDefault();e.currentTarget.classList.remove('drag');const f=e.dataTransfer.files?.[0];if(f)loadFile(f)}}>
-        <input type="file" accept=".cif,chemical/x-cif,text/plain" onChange={e=>{const f=e.target.files?.[0];if(f)loadFile(f)}}/>
-        <div className="dropIcon">⬆</div><div><b>Upload or drop a CIF</b><span>Parsed locally in your browser · max 2 MB for v0.2</span></div><em>Choose CIF</em>
-      </label>
-      <div className="quickStart"><span>Try a structure</span><button onClick={()=>loadExample('nacl')}>NaCl</button><button onClick={()=>loadExample('urea')}>Urea</button></div>
+    <section className="sourceHub">
+      <div className="sourceHubHead"><div><span className="miniLabel">GET A STRUCTURE</span><h2>Upload your CIF or search the open COD collection</h2><p>Two equal starting paths: keep a local CIF entirely in your browser, or retrieve an openly available crystallographic record from COD.</p></div><span className="sourceHubBadge">LOCAL + OPEN DATABASE</span></div>
+      <div className="launchGrid">
+        <label className="dropZone" onDragOver={e=>{e.preventDefault();e.currentTarget.classList.add('drag')}} onDragLeave={e=>e.currentTarget.classList.remove('drag')} onDrop={e=>{e.preventDefault();e.currentTarget.classList.remove('drag');const f=e.dataTransfer.files?.[0];if(f)loadFile(f)}}>
+          <input type="file" accept=".cif,chemical/x-cif,text/plain" onChange={e=>{const f=e.target.files?.[0];if(f)loadFile(f)}}/>
+          <div className="dropIcon">⬆</div><div><span className="sourceKicker">LOCAL CIF</span><b>Upload or drop a CIF</b><span>Parsed locally in your browser · max 2 MB for v0.2</span></div><em>Choose CIF</em>
+        </label>
+        <div className="quickStart"><span>BUILT-IN EXAMPLES</span><button onClick={()=>loadExample('nacl')}>NaCl</button><button onClick={()=>loadExample('urea')}>Urea</button></div>
+      </div>
+      <div className="codImportCard">
+        <div className="codImportHead"><div className="codImportIcon">⌕</div><div><span className="miniLabel">CRYSTALLOGRAPHY OPEN DATABASE</span><h3>Search COD and load a CIF directly</h3><p>Formula search accepts common typing styles and normalizes them automatically: <b>NaCl</b>, <b>Na Cl</b>, <b>Cl Na</b>, <b>nacl</b>, and <b>cl na</b> all become <b>Cl Na</b>.</p></div><span className="pill">No API key</span></div>
+        <CodSearch onLoad={loadCodRecord} initialFormula={cif.formula} initialSpaceGroup={cif.spaceGroup} initialSgNumber={cif.spaceGroupNumber}/>
+      </div>
     </section>
 
-    <section className="passport">
+    <section className="passport" id="active-structure">
       <div className="passportLead"><span className="miniLabel">ACTIVE STRUCTURE</span><h2>{cif.name||cif.dataName||fileName}</h2><p>{cif.formula||'Formula not reported'} · <b>{cif.spaceGroup||'space group not reported'}</b></p></div>
       <div className="passportMetric"><span>Cell</span><b>{cif.cell?`${fmt(cif.cell.a)} × ${fmt(cif.cell.b)} × ${fmt(cif.cell.c)} Å`:'—'}</b></div>
       <div className="passportMetric"><span>Sites</span><b>{cif.atoms.length}</b></div>
@@ -255,8 +262,6 @@ export function CrystalWorkbench(){
 
     {tab==='Compare'&&<PolymorphCompare currentText={cifText} currentName={fileName}/>}
 
-    {tab==='COD search'&&<section className="card"><div className="cardHead"><div><span className="miniLabel">CRYSTALLOGRAPHY OPEN DATABASE</span><h3>Find an open structure and load its CIF</h3></div><span className="pill">No API key</span></div><CodSearch onLoad={loadCodRecord} initialFormula={cif.formula} initialSpaceGroup={cif.spaceGroup} initialSgNumber={cif.spaceGroupNumber}/></section>}
-
     {tab==='Literature RAG'&&<LiteratureRag cif={cif}/>}
 
     {tab==='CIF Doctor'&&<section className="doctorGrid">{checks.map(c=><div className={`doctorCard ${c.state}`} key={c.label}><div className="doctorIcon">{c.state==='ok'?'✓':c.state==='warn'?'!':'i'}</div><div><span>{c.label}</span><b>{c.value}</b><p>{c.detail}</p></div></div>)}<div className="doctorNote"><b>Know what the file knows.</b><p>CIF Doctor reports presence/absence and simple consistency signals. It does not replace crystallographic validation, refinement review, checkCIF, or expert assessment.</p></div></section>}
@@ -268,6 +273,6 @@ export function CrystalWorkbench(){
 
     <section className="cloudBar"><div><span className="miniLabel">SUPABASE · OPTIONAL</span><b>{user?`Signed in as ${user.email}`:'Local-first mode'}</b><small>{cloudMessage||'Your CIF stays local unless you explicitly save it. Public sharing is opt-in.'}</small></div>{user?<><button className="cloudButton" onClick={saveCloud}>Save private</button>{savedProjectId&&!shared&&<button className="shareButton" onClick={shareCloud}>Share read-only</button>}{savedProjectId&&shared&&<button className="shareButton dangerShare" onClick={unshareCloud}>Make private</button>}<button className="ghostButton" onClick={()=>getSupabase()?.auth.signOut()}>Sign out</button></>:<><input placeholder="email for magic link" value={email} onChange={e=>setEmail(e.target.value)}/><button className="cloudButton" onClick={signIn}>Sign in</button></>}</section>
 
-    <footer><b>Crystal AI v0.2.0</b> · scientific teaching/workbench MVP · CIF parsing, XRD and Miller geometry run client-side · AI explanations are optional and must not be treated as crystallographic refinement.</footer>
+    <footer><b>Crystal AI v0.2.2</b> · scientific teaching/workbench MVP · CIF parsing, XRD and Miller geometry run client-side · AI explanations are optional and must not be treated as crystallographic refinement.</footer>
   </main>;
 }

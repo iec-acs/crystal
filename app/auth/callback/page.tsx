@@ -23,7 +23,7 @@ export default function AuthCallbackPage(){
         if(error){setStatus(`Sign-in failed: ${error.message}`);return;}
       }
 
-      // For the normal browser magic-link/implicit flow, supabase-js parses the
+      // For browser OAuth/magic-link implicit flows, supabase-js parses the
       // URL fragment automatically. Give it a brief moment before reading session.
       for(let i=0;i<20&&!cancelled;i++){
         const {data,error}=await sb.auth.getSession();
@@ -35,7 +35,7 @@ export default function AuthCallbackPage(){
         }
         await new Promise(r=>setTimeout(r,100));
       }
-      if(!cancelled)setStatus('The link opened, but no session was created. Request a new magic link and check the Supabase Auth logs for the exact error.');
+      if(!cancelled)setStatus('The link opened, but no session was created. Try signing in again and check the Supabase Auth logs for the exact error.');
     })();
     return()=>{cancelled=true;};
   },[]);

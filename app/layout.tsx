@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Crystal AI v0.2.2',
-  description: 'A browser-first crystallography workbench with COD search, reciprocal space, comparisons, literature retrieval, optional Groq AI and Supabase sharing.',
+  title: 'Crystal AI v0.3.0',
+  description: 'A colorful browser-first crystallography workbench with morphology, thermal ellipsoids, advanced diffraction, structure comparison, AI-guided teaching, COD, Groq AI and Supabase sharing.',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

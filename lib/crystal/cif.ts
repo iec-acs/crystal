@@ -157,6 +157,48 @@ export function parseCif(text: string): ParsedCif {
     if (symI >= 0) for (const row of loop.rows) if (row[symI]) symOps.push(unquote(row[symI]));
   }
 
+  // Attach anisotropic displacement parameters from the common atom_site_aniso loop.
+  // CIF B_ij values are converted to U_ij with B = 8*pi^2*U.
+  const atomByLabel = new Map(atoms.map(a => [a.label, a]));
+  const bToU = 1 / (8 * Math.PI * Math.PI);
+  for (const loop of loops) {
+    const index = (names: string[]) => names.map(n => loop.headers.indexOf(n)).find(v => v >= 0) ?? -1;
+    const labelI = index(['_atom_site_aniso_label']);
+    if (labelI < 0) continue;
+    const uIdx = [
+      index(['_atom_site_aniso_u_11', '_atom_site_aniso.u_11']),
+      index(['_atom_site_aniso_u_22', '_atom_site_aniso.u_22']),
+      index(['_atom_site_aniso_u_33', '_atom_site_aniso.u_33']),
+      index(['_atom_site_aniso_u_12', '_atom_site_aniso.u_12']),
+      index(['_atom_site_aniso_u_13', '_atom_site_aniso.u_13']),
+      index(['_atom_site_aniso_u_23', '_atom_site_aniso.u_23']),
+    ];
+    const bIdx = [
+      index(['_atom_site_aniso_b_11', '_atom_site_aniso.b_11']),
+      index(['_atom_site_aniso_b_22', '_atom_site_aniso.b_22']),
+      index(['_atom_site_aniso_b_33', '_atom_site_aniso.b_33']),
+      index(['_atom_site_aniso_b_12', '_atom_site_aniso.b_12']),
+      index(['_atom_site_aniso_b_13', '_atom_site_aniso.b_13']),
+      index(['_atom_site_aniso_b_23', '_atom_site_aniso.b_23']),
+    ];
+    const useU = uIdx.every(v => v >= 0);
+    const useB = !useU && bIdx.every(v => v >= 0);
+    if (!useU && !useB) continue;
+    const ids = useU ? uIdx : bIdx;
+    for (const row of loop.rows) {
+      const label = unquote(row[labelI] || '');
+      const atom = atomByLabel.get(label);
+      if (!atom) continue;
+      const values = ids.map(j => cifNumber(row[j]));
+      if (values.some(v => v === undefined)) continue;
+      const f = useB ? bToU : 1;
+      atom.uAniso = {
+        u11: values[0]! * f, u22: values[1]! * f, u33: values[2]! * f,
+        u12: values[3]! * f, u13: values[4]! * f, u23: values[5]! * f,
+      };
+    }
+  }
+
   const sgNumber = cifNumber(pick(tags, '_space_group_it_number', '_symmetry_int_tables_number'));
   const spaceGroup = pick(tags, '_space_group_name_h-m_alt', '_symmetry_space_group_name_h-m', '_space_group.name_h-m_alt');
   const resolvedSymmetry = resolveSymmetryOperations(symOps, sgNumber, spaceGroup);

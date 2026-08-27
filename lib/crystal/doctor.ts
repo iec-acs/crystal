@@ -15,14 +15,15 @@ function symmetryCheck(cif: ParsedCif): Check {
 
 export function cifChecks(cif: ParsedCif): Check[] {
   const occIssues=cif.atoms.filter(a=>Math.abs(a.occupancy-1)>.001).length;
-  const hasAdp=cif.atoms.some(a=>a.uIso!==undefined||a.bIso!==undefined);
+  const anisoCount=cif.atoms.filter(a=>a.uAniso!==undefined).length;
+  const hasAdp=cif.atoms.some(a=>a.uAniso!==undefined||a.uIso!==undefined||a.bIso!==undefined);
   const checks: Check[]=[
     {label:'Unit cell', state:cif.cell?'ok':'warn', value:cif.cell?`${cellVolume(cif.cell).toFixed(2)} Å³`:'Missing', detail:cif.cell?'Six cell parameters parsed.':'Diffraction geometry requires a complete cell.'},
     {label:'Space group', state:cif.spaceGroup?'ok':'warn', value:cif.spaceGroup||'Missing', detail:cif.spaceGroupNumber?`International Tables number ${cif.spaceGroupNumber}.`:'Hermann–Mauguin symbol if available.'},
     {label:'Atomic sites', state:cif.atoms.length?'ok':'warn', value:`${cif.atoms.length}`, detail:cif.atoms.length?'Fractional-coordinate sites parsed.':'No atom-site fractional coordinates detected.'},
     symmetryCheck(cif),
     {label:'Occupancy', state:occIssues?'warn':'ok', value:occIssues?`${occIssues} non-unit`:'Unit/default', detail:occIssues?'Check partial occupancy/disorder before quantitative interpretation.':'No partial occupancy was detected in parsed sites.'},
-    {label:'Displacement', state:hasAdp?'ok':'info', value:hasAdp?'U/B present':'Not found', detail:hasAdp?'Isotropic displacement information can attenuate approximate XRD intensities.':'No isotropic displacement parameter was parsed.'},
+    {label:'Displacement', state:hasAdp?'ok':'info', value:anisoCount?`${anisoCount} anisotropic`:hasAdp?'U/B isotropic':'Not found', detail:anisoCount?'Anisotropic Uij/Bij information is available for the v0.3 ellipsoid explorer.':hasAdp?'Isotropic displacement information can attenuate approximate XRD intensities.':'No displacement parameter was parsed.'},
     {label:'R factor', state:cif.rFactor!==undefined?'ok':'info', value:cif.rFactor!==undefined?cif.rFactor.toFixed(4):'Not reported', detail:'A low R factor alone does not establish overall structure quality.'},
     {label:'Temperature', state:cif.temperatureK!==undefined?'ok':'info', value:cif.temperatureK!==undefined?`${cif.temperatureK} K`:'Not reported', detail:'Measurement temperature can matter for cell dimensions and phase identity.'},
   ];

@@ -1,38 +1,45 @@
-# Crystal AI v0.2.0
+# Crystal AI v0.3.0
 
-Crystal AI is a browser-first crystallography workbench for teaching, structure inspection, screening, and community use. Deterministic crystallography stays in code; AI is an optional explanation/synthesis layer.
+Crystal AI is a colorful, browser-first crystallography workbench for teaching, structure inspection, screening and community use. Deterministic crystallography stays in code. Groq is optional and is used only for explanation/synthesis.
 
-## v0.2.0 feature map
+## v0.3 at a glance
 
-### Core v0.1 workflow retained and strengthened
+### Structure acquisition
+- Local CIF upload / drag-and-drop. Nothing is uploaded until the user explicitly saves.
+- First-class Crystallography Open Database (COD) search/import with forgiving formula normalization (`NaCl`, `Na Cl`, `Cl Na`, `nacl`, `cl na` -> `Cl Na`).
+- Built-in NaCl and urea teaching CIFs.
 
-- Local CIF upload / drag-and-drop; files stay local until the user explicitly saves.
-- Stable Canvas 3D viewer for asymmetric unit, unit cell, and 2x2x2 packing; NGL WebGL remains optional.
-- Crystal passport: formula, cell, space group, IT number, temperature, volume, site count.
-- Symmetry explorer with explicit-CIF operations or verified standard-setting operations where supported.
+### Core crystallography
+- Stable Canvas 3D viewer plus optional NGL WebGL.
+- Crystal passport.
+- Symmetry explorer with explicit-CIF operations or locally verified standard-setting operations where implemented.
 - Miller-plane explorer.
-- Approximate powder XRD with visible peak sticks/cards and peak -> hkl -> Miller-plane linking.
+- Powder XRD with clickable peak <-> plane linking.
+- Reciprocal lattice explorer.
+- Hydrogen-bond geometry screen using explicit H atoms only.
+- Wyckoff/orbit explorer.
 - CIF Doctor.
-- Context-aware Crystal AI using Groq from a server route.
-- Supabase email sign-in, private save, and v0.2 opt-in read-only share links.
 
-### New in v0.2
-
-- **COD search/import**: search the Crystallography Open Database by formula, metadata text, space group, IT number, or COD ID, then load the selected CIF with source provenance.
-- **Polymorph comparison**: compare the active structure against a local CIF or COD CIF using composition, symmetry/cell descriptors, V/Z when available, and an approximate XRD-overlap score. It is a screening aid, not a polymorph assignment.
-- **Reciprocal lattice**: reciprocal metrics plus an interactive projected hkl lattice; selecting a reciprocal point updates the hkl context.
-- **Hydrogen-bond explorer**: conservative geometry-based D-H...A candidates using explicit H atoms only; no invented hydrogens.
-- **Wyckoff/orbit explorer**: reports CIF Wyckoff labels when present, verified local labels where implemented, and otherwise deterministic symmetry-orbit multiplicity/site-symmetry order without inventing a letter.
-- **Literature RAG**: searches open Crossref bibliographic metadata/available deposited abstracts, displays the retrieved records, and can ask Groq to synthesize only from that retrieved set with numbered citations.
-- **Read-only project sharing**: a signed-in owner can explicitly publish a saved project, copy `/p/<project-id>`, and make it private again. The Storage bucket remains private; RLS allows GET only for the exact CIF path linked to an explicitly public structure.
+### New in v0.3
+- **Morphology habit sandbox**: animated faceted habit proxy using the actual unit-cell basis and adjustable face persistence. It is intentionally not presented as a surface-energy morphology prediction.
+- **Thermal ellipsoid / ADP explorer**: parses common anisotropic `_atom_site_aniso_U_ij` loops and `_atom_site_aniso_B_ij` loops (B converted to U with `B=8*pi^2*U`), plus isotropic U/B when available. The compact projection is a teaching visualization, not publication ORTEP output.
+- **Advanced diffraction**: dynamic broadened profile with Cu Kalpha1/Kalpha2 splitting, Scherrer-style crystallite-size broadening, simple strain broadening and instrumental FWHM controls. Still not a Rietveld/refinement engine.
+- **Coordinate-level structure comparison**: existing formula/cell/XRD polymorph screen now also includes a periodic pair-distance packing fingerprint similarity. It is not an atom-mapped RMSD or a polymorph assignment.
+- **AI-guided teaching mode**: six deterministic checkpoints that open the relevant analysis tab and can optionally hand a grounded teaching prompt to Crystal AI/Groq.
+- **Color/motion system**: every analysis tab has its own accent palette, animated active state, themed cards and lightweight entry transitions. `prefers-reduced-motion` is respected.
+- **Google-first Supabase sign-in**: Google OAuth is the primary cloud sign-in button. Email magic link remains available as an optional fallback.
 
 ## Scientific boundary
 
-Crystal AI v0.2.0 is a teaching/workbench application, not a structure-refinement or publication-validation package.
+Crystal AI v0.3 is a teaching/workbench application, not a structure-refinement, publication-validation or crystal-growth prediction package.
 
-The powder XRD module uses CIF coordinates/occupancies plus a simple atomic-number scattering proxy and optional isotropic displacement attenuation. It is useful for reflection positions, teaching, quick pattern comparison, and qualitative screening, but it is not a substitute for full X-ray form factors, refinement-grade extinction/multiplicity handling, preferred orientation, instrumental broadening, microstrain, or Rietveld refinement.
-
-The H-bond explorer is geometry-only and needs explicit H coordinates. The polymorph comparator does not prove polymorphism. Wyckoff letters are shown only when they are reported or locally verified for that setting. Literature RAG is metadata/abstract retrieval, not paywalled full-text RAG.
+- Powder XRD uses CIF coordinates/occupancies plus a simple atomic-number scattering proxy and optional isotropic displacement attenuation.
+- Advanced XRD broadening is educational: Scherrer-style size and simplified strain/instrument terms are not a refinement model.
+- Morphology controls teach the relation between relative face persistence and external habit; real morphology needs face-specific surface/attachment energetics and growth conditions.
+- The thermal-ellipsoid view reads reported displacement parameters but is not publication-grade ORTEP output.
+- H-bond analysis is geometric and requires explicit H coordinates.
+- Structure comparison is a screening fingerprint, not a proof of polymorphism or atom-mapped structural equivalence.
+- Literature RAG is based on retrieved Crossref metadata/available abstracts, not paywalled full text.
 
 ## Run locally
 
@@ -59,16 +66,14 @@ GROQ_MODEL=openai/gpt-oss-120b
 
 `GROQ_API_KEY` is server-only. Never prefix it with `NEXT_PUBLIC_` and never commit it to GitHub.
 
-The same Groq route powers the Crystal AI explainer and the optional synthesis step in Literature RAG. The literature prompt is instructed to use only the retrieved records and to cite them as `[1]`, `[2]`, and so on.
-
-## Optional Supabase
+## Optional Supabase cloud save/share
 
 1. Create a Supabase project.
 2. Run `supabase/migrations/001_initial.sql` once.
 3. Create a **private** Storage bucket named exactly `crystal-files`.
-4. For v0.2 sharing, run `supabase/migrations/002_public_sharing.sql` once.
-5. Enable Email auth and configure your production/localhost redirect URLs.
-6. Add:
+4. Run `supabase/migrations/002_public_sharing.sql` once for opt-in read-only share links.
+5. Configure auth. v0.3 recommends Google; email may remain enabled as fallback.
+6. Add to Vercel:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
@@ -76,45 +81,24 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 NEXT_PUBLIC_SITE_URL=https://YOUR_PRODUCTION_DOMAIN
 ```
 
-The v0.2 sharing migration leaves `crystal-files` private. Anonymous access is read-only and restricted by RLS to an explicitly shared structure's exact object path; object listing is not enabled by the public-share policy.
+Google OAuth client ID/secret belong in **Supabase Auth provider settings**, not Vercel and not GitHub. See `GOOGLE-LOGIN-SETUP.md`.
+
+The `crystal-files` bucket stays private. Public project sharing is explicit and RLS-restricted.
 
 ## COD and Crossref
 
-COD search and CIF retrieval use the COD public REST interface and require no API key.
+COD search/CIF retrieval requires no API key.
 
-Crossref metadata search requires no API key. Optionally set a contact email so requests use Crossref's polite pool:
+Crossref metadata search requires no API key. `CROSSREF_MAILTO` is optional:
 
 ```env
 CROSSREF_MAILTO=you@example.org
 ```
 
-This address stays server-side in this app. It is identification for Crossref, not a secret credential.
+## QA
 
-## Architecture
-
-```text
-Browser
-  |-- CIF parser + cell/symmetry math
-  |-- Stable 3D / optional NGL
-  |-- Miller + reciprocal lattice
-  |-- approximate XRD
-  |-- H-bond geometry
-  |-- Wyckoff/orbit analysis
-  |-- polymorph screening comparison
-  |-- CIF Doctor
-  |
-  |-- /api/cod/* ---------> Crystallography Open Database
-  |-- /api/literature/* --> Crossref metadata
-  |-- /api/ai ------------> Groq (optional)
-  `-- Supabase -----------> Auth + Postgres + private Storage (optional)
+```bash
+npm run qa:science
 ```
 
-See `ARCHITECTURE.md`, `DEPLOY.md`, and `PATCH-v0.2.0.md` for implementation/deployment details.
-
-## Roadmap: v0.3
-
-- morphology explorer
-- thermal ellipsoids / anisotropic displacement visualization
-- advanced diffraction
-- coordinate-level structure comparison/alignment
-- AI-guided teaching mode
+The deterministic QA covers NaCl d-spacing/Bragg angle, standard symmetry operation count, reciprocal metrics, Wyckoff labels, urea H-bond candidate screening, self-XRD comparison, packing fingerprint self-similarity, anisotropic ADP parsing and COD formula normalization.

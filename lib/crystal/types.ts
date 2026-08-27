@@ -11,6 +11,15 @@ export type Cell = {
   gamma: number;
 };
 
+export type AnisotropicU = {
+  u11: number;
+  u22: number;
+  u33: number;
+  u12: number;
+  u13: number;
+  u23: number;
+};
+
 export type AtomSite = {
   label: string;
   element: string;
@@ -20,6 +29,7 @@ export type AtomSite = {
   occupancy: number;
   uIso?: number;
   bIso?: number;
+  uAniso?: AnisotropicU;
   wyckoff?: string;
   multiplicity?: number;
   siteSymmetry?: string;

@@ -2,10 +2,10 @@
 set -euo pipefail
 TMP="${TMPDIR:-/tmp}/crystal-ai-science-qa"
 rm -rf "$TMP" && mkdir -p "$TMP"
-npx tsc --target ES2022 --module commonjs --moduleResolution node --strict --esModuleInterop --outDir "$TMP" \
+tsc --target ES2022 --module commonjs --moduleResolution node --strict --esModuleInterop --outDir "$TMP" \
   lib/crystal/types.ts lib/crystal/cif.ts lib/crystal/math.ts lib/crystal/spacegroup.ts \
   lib/crystal/xrd.ts lib/crystal/doctor.ts lib/crystal/reciprocal.ts lib/crystal/wyckoff.ts \
-  lib/crystal/hbond.ts lib/crystal/compare.ts
+  lib/crystal/hbond.ts lib/crystal/compare.ts lib/crystal/codFormula.ts
 node - "$TMP" <<'NODE'
 const fs=require('fs'); const path=require('path'); const base=process.argv[2];
 const {parseCif}=require(path.join(base,'cif.js'));
@@ -36,7 +36,12 @@ if(!hb.some(x=>x.donorElement==='N'&&x.acceptorElement==='O'&&x.angle>=120)) thr
 const unlike=compareStructures(nacl,urea);
 if(unlike.sameFormula!==false) throw new Error('comparison formula mismatch failed');
 const same=compareStructures(nacl,nacl);
-if(same.sameFormula!==true||Math.abs((same.xrdScore||0)-100)>1e-6) throw new Error('self-comparison failed');
+if(same.sameFormula!==true||Math.abs((same.xrdScore||0)-100)>1e-6||Math.abs((same.packingScore||0)-100)>1e-6) throw new Error('self-comparison failed');
+
+const adp=parseCif(`data_adp\n_cell_length_a 5\n_cell_length_b 5\n_cell_length_c 5\n_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\nloop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nC1 C 0 0 0\nloop_\n_atom_site_aniso_label\n_atom_site_aniso_U_11\n_atom_site_aniso_U_22\n_atom_site_aniso_U_33\n_atom_site_aniso_U_12\n_atom_site_aniso_U_13\n_atom_site_aniso_U_23\nC1 .010 .020 .030 0 0 0`);
+if(!adp.atoms[0]?.uAniso||Math.abs(adp.atoms[0].uAniso.u33-.03)>1e-10) throw new Error('anisotropic ADP parser failed');
+const {normalizeCodFormula}=require(path.join(base,'codFormula.js'));
+for(const q of ['NaCl','Na Cl','Cl Na','nacl','cl na']) if(normalizeCodFormula(q)!=='Cl Na') throw new Error(`COD normalization failed: ${q}`);
 
 console.log('science QA passed:', {
   d111:d,
@@ -46,5 +51,7 @@ console.log('science QA passed:', {
   NaClWyckoff:wy.map(x=>`${x.multiplicity}${x.resolvedLetter||'?'}`),
   ureaHBonds:hb.length,
   selfXrdOverlap:same.xrdScore,
+  selfPackingFingerprint:same.packingScore,
+  anisotropicParser:adp.atoms[0].uAniso,
 });
 NODE

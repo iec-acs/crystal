@@ -41,3 +41,21 @@ The v0.2 migration keeps the bucket private, uses RLS for read-only sharing, nar
 ## Scientific implementation note
 
 Reciprocal-space calculations, CIF parsing, symmetry-orbit logic, H-bond geometry, comparison scoring, Miller geometry, and the approximate XRD helper in this repository are transparent local code. They are deliberately bounded teaching/screening implementations rather than claims of parity with refinement packages such as GSAS-II, FullProf, SHELX, Olex2, or TOPAS.
+
+## v0.3 auth / Google OAuth
+
+Supabase Google login guidance:
+https://supabase.com/docs/guides/auth/social-login/auth-google
+
+Supabase redirect URL guidance:
+https://supabase.com/docs/guides/auth/redirect-urls
+
+Crystal AI uses the Supabase-hosted Google OAuth callback and then returns users to the app's allowed `/auth/callback` route.
+
+## v0.3 displacement / morphology / advanced XRD boundaries
+
+The v0.3 displacement parser recognizes common coreCIF anisotropic atom-site displacement fields and treats B/U using the conventional `B = 8*pi^2*U` relationship. The visualization is intentionally labeled as a teaching projection, not publication ORTEP output.
+
+The morphology surface is a habit sandbox. It does not claim a Wulff or attachment-energy morphology because the CIF alone does not contain the face-specific energetic/growth information required for such a prediction.
+
+Advanced XRD adds educational profile broadening on top of the existing approximate reflection intensities. It is not a Rietveld/refinement implementation.

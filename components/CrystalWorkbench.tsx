@@ -8,9 +8,10 @@ import { powderPattern } from '@/lib/crystal/xrd';
 import { cifChecks } from '@/lib/crystal/doctor';
 import type { Reflection } from '@/lib/crystal/types';
 import { NglViewer } from './NglViewer';
+import { StableCrystalViewer } from './StableCrystalViewer';
 import { XrdChart } from './XrdChart';
 import { MillerPlane } from './MillerPlane';
-import { getSupabase, supabaseConfigured } from '@/lib/supabase/client';
+import { canonicalSiteUrl, getSupabase, supabaseConfigured } from '@/lib/supabase/client';
 
 const DEFAULT_CIF=`data_NaCl
 _chemical_name_common 'Sodium chloride'
@@ -45,6 +46,7 @@ export function CrystalWorkbench(){
   const [tab,setTab]=useState<Tab>('Structure');
   const [assembly,setAssembly]=useState<'AU'|'UNITCELL'|'SUPERCELL'>('UNITCELL');
   const [repr,setRepr]=useState<'ball+stick'|'spacefill'|'licorice'>('ball+stick');
+  const [renderer,setRenderer]=useState<'stable'|'ngl'>('stable');
   const [h,setH]=useState(1),[k,setK]=useState(1),[l,setL]=useState(1);
   const [wavelength,setWavelength]=useState(1.5406);
   const [maxTwoTheta,setMaxTwoTheta]=useState(70);
@@ -64,14 +66,21 @@ export function CrystalWorkbench(){
   useEffect(()=>{if(matching)setSelected(matching)},[matching]);
   useEffect(()=>{
     const sb=getSupabase(); if(!sb)return;
-    sb.auth.getUser().then(({data})=>setUser(data.user));
-    const {data}=sb.auth.onAuthStateChange((_event,session)=>setUser(session?.user??null));
+    sb.auth.getSession().then(({data,error})=>{
+      if(error)setCloudMessage(`Auth: ${error.message}`);
+      setUser(data.session?.user??null);
+    });
+    const {data}=sb.auth.onAuthStateChange((event,session)=>{
+      setUser(session?.user??null);
+      if(event==='SIGNED_IN')setCloudMessage('Signed in successfully.');
+      if(event==='SIGNED_OUT')setCloudMessage('Signed out.');
+    });
     return()=>data.subscription.unsubscribe();
   },[]);
 
   const loadFile=async(file:File)=>{
     if(!file.name.toLowerCase().endsWith('.cif')){setCloudMessage('Please choose a .cif file.');return;}
-    if(file.size>2_000_000){setCloudMessage('For v0.1.1, keep CIF files below 2 MB.');return;}
+    if(file.size>2_000_000){setCloudMessage('For v0.1.2, keep CIF files below 2 MB.');return;}
     const text=await file.text();
     setCifText(text);setFileName(file.name);setSelected(undefined);setTab('Structure');setCloudMessage('CIF loaded locally — nothing uploaded.');
   };
@@ -84,8 +93,16 @@ export function CrystalWorkbench(){
     const sb=getSupabase();
     if(!sb){setCloudMessage('Supabase is not configured. The scientific workbench still works locally.');return;}
     if(!email.trim()){setCloudMessage('Enter an email address first.');return;}
-    const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.origin}});
-    setCloudMessage(error?error.message:'Magic-link email sent.');
+    setCloudMessage('Requesting magic link…');
+    const redirectBase=canonicalSiteUrl();
+    const redirectTo=`${redirectBase}/auth/callback`;
+    const {error}=await sb.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:redirectTo}});
+    if(error){
+      const m=error.message||'Unable to send sign-in email.';
+      setCloudMessage(`Auth: ${m}`);
+      return;
+    }
+    setCloudMessage('Magic link requested. On Supabase Free, the built-in mailer only sends to authorized project-team addresses and is rate-limited. Check inbox/spam, then Auth logs if no email arrives.');
   };
   const saveCloud=async()=>{
     const sb=getSupabase(); if(!sb||!user){setCloudMessage('Sign in before saving.');return;}
@@ -125,14 +142,14 @@ export function CrystalWorkbench(){
 
   return <main className="appShell">
     <header className="hero">
-      <div><div className="eyebrow">I&amp;EC COMMUNITY TOOL · v0.1.1</div><h1>◆ Crystal AI</h1><p>Upload a CIF. Explore structure, symmetry, planes and powder diffraction. Ask AI to explain deterministic crystallographic results.</p></div>
+      <div><div className="eyebrow">I&amp;EC COMMUNITY TOOL · v0.1.2</div><h1>◆ Crystal AI</h1><p>Upload a CIF. Explore structure, symmetry, planes and powder diffraction. Ask AI to explain deterministic crystallographic results.</p></div>
       <div className="heroStatus"><span className="liveDot"/> Browser-first crystallography<br/><small>{supabaseConfigured()?'Supabase ready':'Cloud optional'} · AI optional</small></div>
     </header>
 
     <section className="launchGrid">
       <label className="dropZone" onDragOver={e=>{e.preventDefault();e.currentTarget.classList.add('drag')}} onDragLeave={e=>e.currentTarget.classList.remove('drag')} onDrop={e=>{e.preventDefault();e.currentTarget.classList.remove('drag');const f=e.dataTransfer.files?.[0];if(f)loadFile(f)}}>
         <input type="file" accept=".cif,chemical/x-cif,text/plain" onChange={e=>{const f=e.target.files?.[0];if(f)loadFile(f)}}/>
-        <div className="dropIcon">⬆</div><div><b>Upload or drop a CIF</b><span>Parsed locally in your browser · max 2 MB for v0.1.1</span></div><em>Choose CIF</em>
+        <div className="dropIcon">⬆</div><div><b>Upload or drop a CIF</b><span>Parsed locally in your browser · max 2 MB for v0.1.2</span></div><em>Choose CIF</em>
       </label>
       <div className="quickStart"><span>Try a structure</span><button onClick={()=>loadExample('nacl')}>NaCl</button><button onClick={()=>loadExample('urea')}>Urea</button></div>
     </section>
@@ -148,16 +165,16 @@ export function CrystalWorkbench(){
     <nav className="tabs">{tabs.map(t=><button key={t} className={tab===t?'active':''} onClick={()=>setTab(t)}>{t}</button>)}</nav>
 
     {tab==='Structure'&&<section className="workGrid">
-      <div className="card bigCard"><div className="cardHead"><div><span className="miniLabel">3D STRUCTURE</span><h3>Crystal packing viewer</h3></div><div className="controls"><select value={assembly} onChange={e=>setAssembly(e.target.value as any)}><option value="AU">Asymmetric unit</option><option value="UNITCELL">Unit cell</option><option value="SUPERCELL">Supercell</option></select><select value={repr} onChange={e=>setRepr(e.target.value as any)}><option value="ball+stick">Ball + stick</option><option value="spacefill">Space fill</option><option value="licorice">Licorice</option></select></div></div><NglViewer cifText={cifText} assembly={assembly} representation={repr}/><p className="finePrint">3D crystallographic assembly is rendered by NGL. “UNITCELL” and “SUPERCELL” depend on crystallographic information available in the CIF.</p></div>
+      <div className="card bigCard"><div className="cardHead"><div><span className="miniLabel">3D STRUCTURE</span><h3>Crystal packing viewer</h3></div><div className="controls"><select value={renderer} onChange={e=>setRenderer(e.target.value as any)}><option value="stable">Stable 3D · recommended</option><option value="ngl">NGL WebGL</option></select><select value={assembly} onChange={e=>setAssembly(e.target.value as any)}><option value="AU">Asymmetric unit</option><option value="UNITCELL">Unit cell</option><option value="SUPERCELL">2×2×2 packing</option></select><select value={repr} onChange={e=>setRepr(e.target.value as any)}><option value="ball+stick">Ball + stick</option><option value="spacefill">Space fill</option><option value="licorice">Licorice</option></select></div></div>{renderer==='stable'?<StableCrystalViewer cifText={cifText} assembly={assembly} representation={repr}/>:<NglViewer cifText={cifText} assembly={assembly} representation={repr}/>}<p className="finePrint">Stable 3D is a dependency-free projected 3D viewer and is the default for reliability. NGL WebGL remains available as an optional renderer. Packing coordinates are expanded deterministically from the symmetry information available to the app.</p></div>
       <div className="stack">
         <div className="card"><span className="miniLabel">CRYSTAL PASSPORT</span><div className="kv"><span>Formula</span><b>{cif.formula||'—'}</b><span>Space group</span><b>{cif.spaceGroup||'—'}</b><span>IT number</span><b>{cif.spaceGroupNumber??'—'}</b><span>Crystal system</span><b>{cif.crystalSystem||'not explicit'}</b><span>Temperature</span><b>{cif.temperatureK?`${cif.temperatureK} K`:'—'}</b><span>Cell volume</span><b>{cif.cell?`${cellVolume(cif.cell).toFixed(2)} Å³`:'—'}</b></div></div>
-        <div className="card colorCard"><span className="miniLabel">WHAT v0.1.1 KNOWS</span><h3>{cif.atoms.length?'Coordinates ready':'Coordinates missing'}</h3><p>{cif.symOps.length?`${cif.symOps.length} explicit symmetry operations are present.`:'No explicit symmetry loop is present. Some calculations use only lattice centering, so they are intentionally labeled approximate.'}</p><button className="softButton" onClick={()=>setTab('CIF Doctor')}>Inspect CIF quality →</button></div>
+        <div className="card colorCard"><span className="miniLabel">WHAT v0.1.2 KNOWS</span><h3>{cif.atoms.length?'Coordinates ready':'Coordinates missing'}</h3><p>{cif.symOps.length?`${cif.symOps.length} explicit symmetry operations are present.`:'No explicit symmetry loop is present. Some calculations use only lattice centering, so they are intentionally labeled approximate.'}</p><button className="softButton" onClick={()=>setTab('CIF Doctor')}>Inspect CIF quality →</button></div>
       </div>
     </section>}
 
     {tab==='Symmetry'&&<section className="workGrid">
       <div className="card bigCard"><div className="cardHead"><div><span className="miniLabel">SYMMETRY</span><h3>{cif.spaceGroup||'Space group unavailable'}</h3></div><span className="pill">{cif.symOps.length?`${cif.symOps.length} explicit ops`:'centering fallback'}</span></div>
-        {cif.symOps.length?<div className="symGrid">{cif.symOps.map((op,i)=><div className="symOp" key={`${op}-${i}`}><span>{i+1}</span><code>{op}</code></div>)}</div>:<div className="emptyState"><b>No explicit symmetry-operation loop in this CIF.</b><p>v0.1.1 does not invent the full operation set from a Hermann–Mauguin symbol. NGL may still use its own crystallographic assembly handling for display.</p></div>}
+        {cif.symOps.length?<div className="symGrid">{cif.symOps.map((op,i)=><div className="symOp" key={`${op}-${i}`}><span>{i+1}</span><code>{op}</code></div>)}</div>:<div className="emptyState"><b>No explicit symmetry-operation loop in this CIF.</b><p>v0.1.2 does not invent the full operation set from a Hermann–Mauguin symbol. NGL may still use its own crystallographic assembly handling for display.</p></div>}
       </div>
       <div className="stack"><div className="card"><span className="miniLabel">ATOMIC SITES</span><div className="siteTable"><div className="siteRow head"><span>Site</span><span>x</span><span>y</span><span>z</span></div>{cif.atoms.slice(0,24).map((a,i)=><div className="siteRow" key={`${a.label}-${i}`}><b>{a.label} <i>{a.element}</i></b><span>{a.x.toFixed(3)}</span><span>{a.y.toFixed(3)}</span><span>{a.z.toFixed(3)}</span></div>)}</div>{cif.atoms.length>24&&<p className="finePrint">Showing first 24 of {cif.atoms.length} sites.</p>}</div></div>
     </section>}
@@ -181,6 +198,6 @@ export function CrystalWorkbench(){
 
     <section className="cloudBar"><div><span className="miniLabel">SUPABASE · OPTIONAL</span><b>{user?`Signed in as ${user.email}`:'Local-first mode'}</b><small>{cloudMessage||'Your CIF stays local unless you explicitly save it.'}</small></div>{user?<><button className="cloudButton" onClick={saveCloud}>Save project</button><button className="ghostButton" onClick={()=>getSupabase()?.auth.signOut()}>Sign out</button></>:<><input placeholder="email for magic link" value={email} onChange={e=>setEmail(e.target.value)}/><button className="cloudButton" onClick={signIn}>Sign in</button></>}</section>
 
-    <footer><b>Crystal AI v0.1.1</b> · scientific teaching/workbench MVP · CIF parsing, XRD and Miller geometry run client-side · AI explanations are optional and must not be treated as crystallographic refinement.</footer>
+    <footer><b>Crystal AI v0.1.2</b> · scientific teaching/workbench MVP · CIF parsing, XRD and Miller geometry run client-side · AI explanations are optional and must not be treated as crystallographic refinement.</footer>
   </main>;
 }

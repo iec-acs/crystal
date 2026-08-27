@@ -155,7 +155,7 @@ export function parseCif(text: string): ParsedCif {
   const warnings: string[] = [];
   if (!cell) warnings.push('Complete unit-cell parameters were not found.');
   if (!atoms.length) warnings.push('No fractional atomic sites were found.');
-  if (!symOps.length) warnings.push('No explicit symmetry-operation loop was found; v0.1.1 falls back to lattice-centering rules for some calculations.');
+  if (!symOps.length) warnings.push('No explicit symmetry-operation loop was found; v0.1.2 falls back to lattice-centering rules for some calculations.');
 
   const sgNumber = cifNumber(pick(tags, '_space_group_it_number', '_symmetry_int_tables_number'));
   const explicitSystem = pick(tags, '_space_group_crystal_system', '_symmetry_cell_setting');

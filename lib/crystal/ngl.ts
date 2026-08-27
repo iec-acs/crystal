@@ -1,5 +1,7 @@
-import type { ParsedCif } from './types';
-import { fractionalToCartesian } from './math';
+import type { AtomSite, ParsedCif, Vec3 } from './types';
+import { expandAtoms, fractionalToCartesian } from './math';
+
+export type ViewerAssembly = 'AU' | 'UNITCELL' | 'SUPERCELL';
 
 function elementSymbol(raw: string): string {
   const letters = (raw || 'X').replace(/[^A-Za-z]/g, '');
@@ -18,17 +20,34 @@ function finiteOr(value: number | undefined, fallback: number): number {
   return Number.isFinite(value) ? (value as number) : fallback;
 }
 
+type DisplayAtom = AtomSite & { shift?: Vec3 };
+
+export function displayAtomsForAssembly(cif: ParsedCif, assembly: ViewerAssembly): DisplayAtom[] {
+  if (assembly === 'AU') return cif.atoms;
+
+  // Generate the unit-cell contents ourselves. This keeps the display consistent
+  // with the deterministic app calculations and avoids relying on NGL's internal
+  // crystallographic assembly machinery for small-molecule CIFs.
+  const unit = expandAtoms(cif.atoms, cif.symOps, cif.spaceGroup);
+  if (assembly === 'UNITCELL') return unit;
+
+  // A 2x2x2 neighborhood gives useful packing context while remaining light
+  // enough for laptops/phones. Keeping this explicit also avoids accidental
+  // large symmetry assemblies that can make WebGL interaction sluggish.
+  const out: DisplayAtom[] = [];
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) {
+    const shift: Vec3 = [i, j, k];
+    for (const atom of unit) out.push({ ...atom, shift });
+  }
+  return out;
+}
+
 /**
- * NGL's CIF parser is mmCIF-oriented and expects Cartesian _atom_site.Cartn_*
- * fields. Many small-molecule crystallographic CIFs instead contain fractional
- * _atom_site_fract_* coordinates. We already parse those deterministically, so
- * this adapter emits a minimal crystallographic PDB stream for NGL display.
- *
- * CRYST1 preserves the unit cell + Hermann-Mauguin symbol, which allows NGL to
- * build UNITCELL and SUPERCELL crystallographic assemblies. HETATM records use
- * Cartesian coordinates derived from the exact CIF cell geometry.
+ * Convert standard crystallographic CIF fractional sites into a compact PDB
+ * stream that NGL renders reliably. CRYST1 preserves the reported cell/space
+ * group, while coordinates for unit-cell/supercell modes are expanded locally.
  */
-export function cifToNglPdb(cif: ParsedCif): string | null {
+export function cifToNglPdb(cif: ParsedCif, assembly: ViewerAssembly = 'AU'): string | null {
   if (!cif.cell || !cif.atoms.length) return null;
 
   const cell = cif.cell;
@@ -46,11 +65,16 @@ export function cifToNglPdb(cif: ParsedCif): string | null {
     ' ' + sg.padEnd(11, ' ') +
     String(z).padStart(4, ' ');
 
-  const lines = [cryst1, 'REMARK 950 Generated locally by Crystal AI from CIF fractional coordinates'];
+  const atoms = displayAtomsForAssembly(cif, assembly);
+  const lines = [
+    cryst1,
+    `REMARK 950 Crystal AI display mode ${assembly}; coordinates generated locally from CIF fractional sites`,
+  ];
 
-  cif.atoms.forEach((atom, index) => {
-    const [x, y, zc] = fractionalToCartesian(cell, [atom.x, atom.y, atom.z]);
-    const serial = (index + 1) % 100000;
+  atoms.forEach((atom, index) => {
+    const shift = atom.shift || [0, 0, 0] as Vec3;
+    const [x, y, zc] = fractionalToCartesian(cell, [atom.x + shift[0], atom.y + shift[1], atom.z + shift[2]]);
+    const serial = ((index + 1) % 99999) || 1;
     const element = elementSymbol(atom.element);
     const atomName = pdbAtomName(atom.label, element);
     const occ = Math.max(0, Math.min(1, finiteOr(atom.occupancy, 1)));

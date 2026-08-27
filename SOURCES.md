@@ -1,6 +1,6 @@
 # Implementation sources and dependency notes
 
-Checked for v0.1.1 on 2026-08-27.
+Checked for v0.1.2 on 2026-08-27.
 
 - Next.js 16.3.3: current Active LTS security release referenced by the official Next.js blog.
 - React / React DOM 19.2.8: current stable npm release.

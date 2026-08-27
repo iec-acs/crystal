@@ -1,4 +1,4 @@
--- Crystal AI v0.1.1: user-owned structure/project metadata.
+-- Crystal AI v0.1.2: user-owned structure/project metadata.
 -- Create a PRIVATE Storage bucket named `crystal-files` in the Supabase dashboard before using Save.
 
 create extension if not exists pgcrypto;

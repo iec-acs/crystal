@@ -11,7 +11,7 @@ Rules:
 4. Never claim refinement-grade, Rietveld-grade, or validated quantitative accuracy from approximate XRD intensities.
 5. Keep answers concise, educational, and technically precise.
 6. When discussing a selected hkl reflection, use the supplied d-spacing and 2theta values.
-7. Do not invent literature citations. This v0.1.1 endpoint receives no literature retrieval context.`;
+7. Do not invent literature citations. This v0.1.2 endpoint receives no literature retrieval context.`;
 
 export async function POST(request: Request) {
   if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {

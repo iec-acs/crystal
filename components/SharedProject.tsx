@@ -1,0 +1,22 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { getSupabase } from '@/lib/supabase/client';
+import { parseCif } from '@/lib/crystal/cif';
+import { cellVolume } from '@/lib/crystal/math';
+import { powderPattern } from '@/lib/crystal/xrd';
+import type { Reflection } from '@/lib/crystal/types';
+import { StableCrystalViewer } from './StableCrystalViewer';
+import { XrdChart } from './XrdChart';
+
+export function SharedProject({projectId}:{projectId:string}){
+  const [status,setStatus]=useState('Loading shared project…');
+  const [cifText,setCifText]=useState('');const [title,setTitle]=useState('Shared Crystal AI project');const [selected,setSelected]=useState<Reflection|undefined>();
+  useEffect(()=>{(async()=>{const sb=getSupabase();if(!sb){setStatus('This deployment is not connected to Supabase.');return;}const p=await sb.from('projects').select('id,title,structure_id,is_public').eq('id',projectId).eq('is_public',true).maybeSingle();if(p.error||!p.data){setStatus('This share link is unavailable or no longer public.');return;}setTitle(p.data.title||title);const s=await sb.from('structures').select('id,cif_storage_path,is_public').eq('id',p.data.structure_id).eq('is_public',true).maybeSingle();if(s.error||!s.data){setStatus('The shared structure is unavailable.');return;}const d=await sb.storage.from('crystal-files').download(s.data.cif_storage_path);if(d.error){setStatus(`Shared CIF: ${d.error.message}`);return;}setCifText(await d.data.text());setStatus('');})().catch(e=>setStatus(e instanceof Error?e.message:String(e)));},[projectId]);
+  const cif=useMemo(()=>cifText?parseCif(cifText):undefined,[cifText]);
+  const refs=useMemo(()=>cif?.cell?powderPattern(cif.cell,cif.atoms,cif.spaceGroup,cif.symOps,1.5406,70):[],[cif]);
+  if(status)return <main className="sharedShell"><div className="authCallbackCard"><div className="aiOrb">◆</div><h1>Crystal AI</h1><p>{status}</p><a href="/">Open workbench</a></div></main>;
+  if(!cif)return null;
+  const download=()=>{const url=URL.createObjectURL(new Blob([cifText],{type:'chemical/x-cif'}));const a=document.createElement('a');a.href=url;a.download=`${title.replace(/[^a-z0-9_-]+/gi,'_')||'shared-crystal'}.cif`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  return <main className="appShell sharedProject"><header className="hero"><div><div className="eyebrow">CRYSTAL AI · PUBLIC READ-ONLY SHARE</div><h1>◆ {title}</h1><p>Shared structure, packing and approximate powder pattern. Editing and cloud writes are disabled on this page.</p></div><div className="heroStatus"><span className="liveDot"/> Public snapshot<br/><small>Supabase RLS protected · read only</small></div></header><section className="passport"><div className="passportLead"><span className="miniLabel">STRUCTURE</span><h2>{cif.name||cif.dataName||title}</h2><p>{cif.formula||'Formula not reported'} · {cif.spaceGroup||'space group not reported'}</p></div><div className="passportMetric"><span>Cell volume</span><b>{cif.cell?`${cellVolume(cif.cell).toFixed(2)} Å³`:'—'}</b></div><div className="passportMetric"><span>Sites</span><b>{cif.atoms.length}</b></div><div className="passportMetric"><span>Symmetry ops</span><b>{cif.symOps.length||'—'}</b></div><div className="passportMetric accent"><button className="softButton" onClick={download}>Download CIF</button></div></section><section className="workGrid"><div className="card bigCard"><span className="miniLabel">3D STRUCTURE</span><h3>Stable 3D packing</h3><StableCrystalViewer cifText={cifText} assembly="UNITCELL" representation="ball+stick"/></div><div className="card"><span className="miniLabel">CRYSTAL PASSPORT</span><div className="kv"><span>Formula</span><b>{cif.formula||'—'}</b><span>Space group</span><b>{cif.spaceGroup||'—'}</b><span>IT #</span><b>{cif.spaceGroupNumber??'—'}</b><span>Crystal system</span><b>{cif.crystalSystem||'—'}</b><span>Temperature</span><b>{cif.temperatureK?`${cif.temperatureK} K`:'—'}</b></div></div></section><section className="card sharedXrd"><span className="miniLabel">POWDER XRD · APPROXIMATE</span><h3>Cu Kα teaching pattern</h3>{refs.length?<XrdChart reflections={refs} selected={selected} onSelect={setSelected} maxTwoTheta={70}/>:<div className="emptyState">No pattern available.</div>}</section><footer><a href="/">Open Crystal AI workbench</a> · public share is opt-in and can be disabled by the project owner.</footer></main>;
+}

@@ -21,6 +21,8 @@ export type AtomSite = {
   uIso?: number;
   bIso?: number;
   wyckoff?: string;
+  multiplicity?: number;
+  siteSymmetry?: string;
 };
 
 export type ParsedCif = {
@@ -49,4 +51,41 @@ export type Reflection = {
   d: number;
   twoTheta: number;
   intensity: number;
+};
+
+export type CodRecord = {
+  id: string;
+  formula?: string;
+  calculatedFormula?: string;
+  mineral?: string;
+  commonName?: string;
+  spaceGroup?: string;
+  spaceGroupNumber?: number;
+  a?: number;
+  b?: number;
+  c?: number;
+  alpha?: number;
+  beta?: number;
+  gamma?: number;
+  volume?: number;
+  temperatureK?: number;
+  authors?: string;
+  title?: string;
+  journal?: string;
+  year?: number;
+  doi?: string;
+  hasCoordinates?: boolean;
+  raw?: Record<string, unknown>;
+};
+
+export type LiteratureRecord = {
+  doi?: string;
+  title: string;
+  authors: string[];
+  journal?: string;
+  year?: number;
+  abstract?: string;
+  url?: string;
+  citedBy?: number;
+  type?: string;
 };

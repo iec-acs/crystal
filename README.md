@@ -1,27 +1,38 @@
-# Crystal AI v0.1.3
+# Crystal AI v0.2.0
 
-A browser-first crystallography workbench designed for deployment on Vercel with optional Supabase persistence and optional Gemini explanations.
+Crystal AI is a browser-first crystallography workbench for teaching, structure inspection, screening, and community use. Deterministic crystallography stays in code; AI is an optional explanation/synthesis layer.
 
-## v0.1.3 features
+## v0.2.0 feature map
 
-- Local CIF upload / drag-and-drop (the file is not uploaded automatically)
-- NGL 3D viewer with asymmetric-unit, unit-cell, and supercell modes
-- Ball-and-stick, space-fill, and licorice representations
-- Crystal passport (formula, cell, space group, IT number, temperature, volume)
-- CIF atom-site and explicit symmetry-operation inspection
-- General triclinic d-spacing calculation
-- Linked Miller-plane teaching view
-- Approximate powder XRD; click a peak to activate its hkl plane
-- CIF Doctor presence/completeness dashboard
-- Optional context-aware Crystal AI route using Vercel AI SDK + Google Generative AI
-- Optional Supabase email magic-link sign-in + private CIF save
-- NaCl and urea example CIFs
+### Core v0.1 workflow retained and strengthened
+
+- Local CIF upload / drag-and-drop; files stay local until the user explicitly saves.
+- Stable Canvas 3D viewer for asymmetric unit, unit cell, and 2x2x2 packing; NGL WebGL remains optional.
+- Crystal passport: formula, cell, space group, IT number, temperature, volume, site count.
+- Symmetry explorer with explicit-CIF operations or verified standard-setting operations where supported.
+- Miller-plane explorer.
+- Approximate powder XRD with visible peak sticks/cards and peak -> hkl -> Miller-plane linking.
+- CIF Doctor.
+- Context-aware Crystal AI using Groq from a server route.
+- Supabase email sign-in, private save, and v0.2 opt-in read-only share links.
+
+### New in v0.2
+
+- **COD search/import**: search the Crystallography Open Database by formula, metadata text, space group, IT number, or COD ID, then load the selected CIF with source provenance.
+- **Polymorph comparison**: compare the active structure against a local CIF or COD CIF using composition, symmetry/cell descriptors, V/Z when available, and an approximate XRD-overlap score. It is a screening aid, not a polymorph assignment.
+- **Reciprocal lattice**: reciprocal metrics plus an interactive projected hkl lattice; selecting a reciprocal point updates the hkl context.
+- **Hydrogen-bond explorer**: conservative geometry-based D-H...A candidates using explicit H atoms only; no invented hydrogens.
+- **Wyckoff/orbit explorer**: reports CIF Wyckoff labels when present, verified local labels where implemented, and otherwise deterministic symmetry-orbit multiplicity/site-symmetry order without inventing a letter.
+- **Literature RAG**: searches open Crossref bibliographic metadata/available deposited abstracts, displays the retrieved records, and can ask Groq to synthesize only from that retrieved set with numbered citations.
+- **Read-only project sharing**: a signed-in owner can explicitly publish a saved project, copy `/p/<project-id>`, and make it private again. The Storage bucket remains private; RLS allows GET only for the exact CIF path linked to an explicitly public structure.
 
 ## Scientific boundary
 
-Crystal AI v0.1.3 is a teaching/workbench MVP, not a refinement package. The XRD intensities use CIF coordinates/occupancies plus a simple atomic-number-based scattering proxy and optional isotropic displacement attenuation. Full form factors, complete space-group extinction logic, multiplicity treatment, preferred orientation, microstrain, instrumental broadening, and refinement are outside v0.1.3.
+Crystal AI v0.2.0 is a teaching/workbench application, not a structure-refinement or publication-validation package.
 
-If a CIF does not contain an explicit symmetry-operation loop, the local XRD helper uses lattice-centering rules only. NGL can still use crystallographic metadata for its own UNITCELL/SUPERCELL rendering.
+The powder XRD module uses CIF coordinates/occupancies plus a simple atomic-number scattering proxy and optional isotropic displacement attenuation. It is useful for reflection positions, teaching, quick pattern comparison, and qualitative screening, but it is not a substitute for full X-ray form factors, refinement-grade extinction/multiplicity handling, preferred orientation, instrumental broadening, microstrain, or Rietveld refinement.
+
+The H-bond explorer is geometry-only and needs explicit H coordinates. The polymorph comparator does not prove polymorphism. Wyckoff letters are shown only when they are reported or locally verified for that setting. Literature RAG is metadata/abstract retrieval, not paywalled full-text RAG.
 
 ## Run locally
 
@@ -33,76 +44,77 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open `http://localhost:3000`.
 
-Neither Supabase nor an AI key is required for the crystallography tabs.
+No Supabase or AI key is required for the local crystallography tabs.
 
-## Optional Crystal AI
+## Optional Groq AI
 
-In `.env.local`:
+In `.env.local` or Vercel server environment variables:
 
 ```env
 GROQ_API_KEY=your_key
 GROQ_MODEL=openai/gpt-oss-120b
 ```
 
-The API route sends a bounded JSON summary of the loaded CIF and deterministic app calculations to Groq from the server. The Groq key never goes to the browser. The prompt instructs the model not to recalculate or invent missing crystallographic facts.
+`GROQ_API_KEY` is server-only. Never prefix it with `NEXT_PUBLIC_` and never commit it to GitHub.
+
+The same Groq route powers the Crystal AI explainer and the optional synthesis step in Literature RAG. The literature prompt is instructed to use only the retrieved records and to cite them as `[1]`, `[2]`, and so on.
 
 ## Optional Supabase
 
 1. Create a Supabase project.
-2. Run `supabase/migrations/001_initial.sql` in the SQL editor.
-3. In Storage, create a **private** bucket named `crystal-files`.
-4. Put these values in `.env.local`:
+2. Run `supabase/migrations/001_initial.sql` once.
+3. Create a **private** Storage bucket named exactly `crystal-files`.
+4. For v0.2 sharing, run `supabase/migrations/002_public_sharing.sql` once.
+5. Enable Email auth and configure your production/localhost redirect URLs.
+6. Add:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+NEXT_PUBLIC_SITE_URL=https://YOUR_PRODUCTION_DOMAIN
 ```
 
-5. Enable Email auth. For production, add the Vercel domain to Supabase Auth redirect URLs.
+The v0.2 sharing migration leaves `crystal-files` private. Anonymous access is read-only and restricted by RLS to an explicitly shared structure's exact object path; object listing is not enabled by the public-share policy.
 
-The migration enables RLS so authenticated users can access only their own structure metadata and their own path inside the `crystal-files` bucket.
+## COD and Crossref
 
-## Deploy to Vercel
+COD search and CIF retrieval use the COD public REST interface and require no API key.
 
-1. Push this folder to GitHub/GitLab/Bitbucket or import the directory into Vercel.
-2. Set the optional environment variables in Vercel Project Settings.
-3. Deploy.
-4. If Supabase Auth is enabled, add the production domain as an allowed redirect URL in Supabase.
+Crossref metadata search requires no API key. Optionally set a contact email so requests use Crossref's polite pool:
+
+```env
+CROSSREF_MAILTO=you@example.org
+```
+
+This address stays server-side in this app. It is identification for Crossref, not a secret credential.
 
 ## Architecture
 
 ```text
 Browser
-  ├─ CIF parser
-  ├─ NGL 3D viewer
-  ├─ unit-cell / reciprocal math
-  ├─ Miller geometry
-  ├─ approximate XRD
-  └─ CIF Doctor
-        │
-        ├─ optional POST /api/ai -> Groq Chat Completions API
-        └─ optional Supabase -> Auth + Postgres + private CIF Storage
+  |-- CIF parser + cell/symmetry math
+  |-- Stable 3D / optional NGL
+  |-- Miller + reciprocal lattice
+  |-- approximate XRD
+  |-- H-bond geometry
+  |-- Wyckoff/orbit analysis
+  |-- polymorph screening comparison
+  |-- CIF Doctor
+  |
+  |-- /api/cod/* ---------> Crystallography Open Database
+  |-- /api/literature/* --> Crossref metadata
+  |-- /api/ai ------------> Groq (optional)
+  `-- Supabase -----------> Auth + Postgres + private Storage (optional)
 ```
 
-The compute-heavy interactive crystallography stays client-side to keep the cloud footprint small.
+See `ARCHITECTURE.md`, `DEPLOY.md`, and `PATCH-v0.2.0.md` for implementation/deployment details.
 
-## Recommended v0.2
+## Roadmap: v0.3
 
-- COD lookup/import with source provenance
-- proper full space-group symmetry expansion (Gemmi WASM or equivalent)
-- richer reciprocal lattice
-- polymorph A/B comparison
-- short-contact / H-bond explorer
-- literature RAG with pgvector and citations
-- better X-ray atomic form factors
-
-## v0.1.3 deployment note
-For stable Supabase magic-link callbacks on Vercel, also set:
-
-```env
-NEXT_PUBLIC_SITE_URL=https://crystal-ecru.vercel.app
-```
-
-Supabase Free's built-in SMTP is for testing: it sends only to authorized project-team addresses unless custom SMTP is configured, and it is rate-limited. v0.1.3 surfaces these errors instead of silently appearing to fail.
+- morphology explorer
+- thermal ellipsoids / anisotropic displacement visualization
+- advanced diffraction
+- coordinate-level structure comparison/alignment
+- AI-guided teaching mode

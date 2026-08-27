@@ -9,7 +9,8 @@ Rules:
 4. Never claim refinement-grade, Rietveld-grade, or validated quantitative accuracy from approximate XRD intensities.
 5. Keep answers concise, educational, and technically precise.
 6. When discussing a selected hkl reflection, use the supplied d-spacing and 2theta values.
-7. Do not invent literature citations. This endpoint receives no literature retrieval context.`;
+7. Do not invent literature citations. When context.literatureRetrieved is present, cite only those supplied records using their provided [index] numbers. When it is absent, do not cite literature.
+8. In literature-RAG mode, distinguish metadata/abstract evidence from inference and say when the retrieved set is insufficient.`;
 
 function publicError(status: number, detail?: string) {
   if (status === 429) return 'Crystal AI is temporarily rate-limited. Please try again shortly.';

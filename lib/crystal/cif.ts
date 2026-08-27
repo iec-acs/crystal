@@ -127,6 +127,8 @@ export function parseCif(text: string): ParsedCif {
       const uI = idx(['_atom_site_u_iso_or_equiv']);
       const bI = idx(['_atom_site_b_iso_or_equiv']);
       const wyI = idx(['_atom_site_wyckoff_symbol', '_atom_site_wyckoff_label']);
+      const multI = idx(['_atom_site_symmetry_multiplicity']);
+      const siteSymI = idx(['_atom_site_site_symmetry', '_atom_site_site_symmetry_symbol']);
       for (const row of loop.rows) {
         const x = cifNumber(row[xI]), y = cifNumber(row[yI]), zc = cifNumber(row[zI]);
         if (x === undefined || y === undefined || zc === undefined) continue;
@@ -140,6 +142,8 @@ export function parseCif(text: string): ParsedCif {
           uIso: uI >= 0 ? cifNumber(row[uI]) : undefined,
           bIso: bI >= 0 ? cifNumber(row[bI]) : undefined,
           wyckoff: wyI >= 0 ? unquote(row[wyI]) : undefined,
+          multiplicity: multI >= 0 ? cifNumber(row[multI]) : undefined,
+          siteSymmetry: siteSymI >= 0 ? unquote(row[siteSymI]) : undefined,
         });
       }
     }

@@ -1,22 +1,43 @@
-# Implementation sources and dependency notes
+# Crystal AI v0.2.0 implementation sources
 
-Checked for v0.1.2 on 2026-08-27.
+Checked/updated 2026-08-27.
 
-- Next.js 16.3.3: current Active LTS security release referenced by the official Next.js blog.
-- React / React DOM 19.2.8: current stable npm release.
-- Groq Chat Completions API: the optional context-aware explainer calls `https://api.groq.com/openai/v1/chat/completions` from the server using a server-only `GROQ_API_KEY`. Default model: `openai/gpt-oss-120b`.
-- Supabase JS 2.112.4: current npm release. The app uses browser Auth, Postgres inserts, and Storage upload.
-- NGL 2.4.0 (MIT): browser molecular/crystal visualization. NGL documents `ball+stick` and `unitcell` representations and crystallographic `UNITCELL` / `SUPERCELL` assemblies.
+## Platform
 
-Primary documentation:
+- Next.js: https://nextjs.org/docs
+- Supabase Next.js/Auth/Storage/RLS: https://supabase.com/docs
+- NGL viewer: https://nglviewer.org/ngl/api/manual/
+- Groq OpenAI-compatible API: https://console.groq.com/docs/openai
 
-- https://nextjs.org/docs
-- https://nextjs.org/blog
-- https://ai-sdk.dev/docs/reference/ai-sdk-core/stream-text
-- https://ai-sdk.dev/providers/ai-sdk-providers/google-generative-ai
-- https://supabase.com/docs/guides/getting-started/quickstarts/nextjs
-- https://supabase.com/docs/guides/storage/uploads/standard-uploads
-- https://nglviewer.org/ngl/api/manual/
-- https://nglviewer.org/ngl/api/classes/unitcellrepresentation.html
+## v0.2 data integrations
 
-The scientific XRD helper in this repository is original screening/teaching code and does not claim parity with a crystallographic refinement package.
+### Crystallography Open Database (COD)
+
+Official REST documentation:
+- https://wiki.crystallography.net/RESTful_API/
+
+The REST API supports `format=json` search plus parameters including `id`, `formula`, `text`, `spacegroup`, and `space_group_number`. A COD entry can be retrieved directly as `<COD-ID>.cif`; the current/newest revision is returned by the normal entry URL.
+
+Crystal AI uses COD as an external open data source and retains the COD identifier/source URL. Users should cite the original structure/publication as appropriate.
+
+### Crossref
+
+Official REST documentation:
+- https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+- https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/
+
+Crossref's REST API exposes open scholarly metadata and requires no signup for public access. Supplying `mailto` accesses the polite pool. Some records include deposited abstracts; many do not. Crystal AI therefore describes its v0.2 literature feature as metadata/abstract RAG, not full-text RAG.
+
+## Sharing security references
+
+Supabase Storage/RLS documentation:
+- https://supabase.com/docs/guides/storage/security/access-control
+- https://supabase.com/docs/guides/storage/schema/helper-functions
+- https://supabase.com/docs/guides/database/postgres/row-level-security
+- https://supabase.com/docs/guides/database/functions
+
+The v0.2 migration keeps the bucket private, uses RLS for read-only sharing, narrows anonymous Storage SELECT to authenticated object GET/info operations (not listing), and uses a pinned-search-path security-definer helper for the cross-table public-path test.
+
+## Scientific implementation note
+
+Reciprocal-space calculations, CIF parsing, symmetry-orbit logic, H-bond geometry, comparison scoring, Miller geometry, and the approximate XRD helper in this repository are transparent local code. They are deliberately bounded teaching/screening implementations rather than claims of parity with refinement packages such as GSAS-II, FullProf, SHELX, Olex2, or TOPAS.

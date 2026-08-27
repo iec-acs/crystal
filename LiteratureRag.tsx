@@ -1,0 +1,21 @@
+'use client';
+
+import { useState } from 'react';
+import type { LiteratureRecord, ParsedCif } from '@/lib/crystal/types';
+
+type Props={cif:ParsedCif};
+
+export function LiteratureRag({cif}:Props){
+  const [query,setQuery]=useState([cif.name,cif.formula,'crystal structure'].filter(Boolean).join(' ')||'crystal structure');
+  const [records,setRecords]=useState<LiteratureRecord[]>([]);const [busy,setBusy]=useState(false);const [message,setMessage]=useState('Retrieve open Crossref metadata, then optionally ask Groq to synthesize only those retrieved records.');
+  const [question,setQuestion]=useState('What do these retrieved papers suggest about the structure, polymorphism, or crystallographic context?');
+  const [answer,setAnswer]=useState('');const [aiBusy,setAiBusy]=useState(false);
+
+  const search=async()=>{setBusy(true);setAnswer('');setMessage('Retrieving Crossref metadata…');try{const r=await fetch(`/api/literature/search?q=${encodeURIComponent(query)}`);const j=await r.json();if(!r.ok)throw new Error(j.error||'Literature retrieval failed');setRecords(j.records||[]);setMessage(`${(j.records||[]).length} metadata records retrieved. Abstracts appear only when publishers deposited them with Crossref.`);}catch(e){setRecords([]);setMessage(e instanceof Error?e.message:String(e));}finally{setBusy(false);}};
+  const ask=async()=>{if(!records.length){setMessage('Retrieve literature first.');return;}setAiBusy(true);setAnswer('');try{const context={structure:{name:cif.name,formula:cif.formula,spaceGroup:cif.spaceGroup,spaceGroupNumber:cif.spaceGroupNumber},literatureRetrieved:records.map((r,i)=>({index:i+1,doi:r.doi,title:r.title,authors:r.authors,journal:r.journal,year:r.year,abstract:r.abstract?.slice(0,700)}))};const r=await fetch('/api/ai',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:`LITERATURE-RAG MODE. ${question} Cite only retrieved records as [1], [2], etc. If the metadata is insufficient, say so.`,context})});if(!r.ok){const j=await r.json().catch(()=>({error:'AI request failed'}));throw new Error(j.error||'AI request failed');}const reader=r.body?.getReader();if(!reader)throw new Error('No AI response stream.');const dec=new TextDecoder();let t='';while(true){const {done,value}=await reader.read();if(done)break;t+=dec.decode(value,{stream:true});setAnswer(t);}}catch(e){setAnswer(e instanceof Error?e.message:String(e));}finally{setAiBusy(false);}};
+
+  return <div className="literatureLayout">
+    <div className="card literatureSearch"><span className="miniLabel">LITERATURE RETRIEVAL</span><h3>Metadata-grounded RAG</h3><p className="muted">Search Crossref by structure name/formula/topic. Retrieval works without Groq; Groq is used only for synthesis.</p><div className="literatureQuery"><input value={query} onChange={e=>setQuery(e.target.value)}/><button className="primaryButton" onClick={search} disabled={busy}>{busy?'Retrieving…':'Retrieve papers'}</button></div><p className="codMessage">{message}</p><div className="literatureResults">{records.map((r,i)=><article className="paperCard" key={`${r.doi||r.title}-${i}`}><div className="paperIndex">{i+1}</div><div><h4>{r.title}</h4><p>{[r.authors.slice(0,4).join(', '),r.journal,r.year].filter(Boolean).join(' · ')}</p>{r.abstract?<small>{r.abstract.slice(0,420)}{r.abstract.length>420?'…':''}</small>:<small>No abstract deposited in Crossref metadata.</small>}<div className="paperFoot">{r.doi&&<a href={`https://doi.org/${encodeURIComponent(r.doi)}`} target="_blank" rel="noreferrer">DOI {r.doi} ↗</a>}<span>{r.citedBy!==undefined?`${r.citedBy} citing works`:'metadata record'}</span></div></div></article>)}</div></div>
+    <div className="card ragAnswer"><span className="miniLabel">GROQ SYNTHESIS · OPTIONAL</span><h3>Ask only about the retrieved set</h3><textarea rows={5} value={question} onChange={e=>setQuestion(e.target.value)}/><button className="primaryButton" onClick={ask} disabled={aiBusy||!records.length}>{aiBusy?'Synthesizing…':'Synthesize retrieved literature'}</button>{answer?<div className="aiAnswer">{answer}</div>:<div className="emptyState"><b>No synthesis yet.</b><p>Crystal AI is instructed to use only the retrieved metadata/abstract snippets and cite them as [1], [2], etc. It does not fetch paywalled full text.</p></div>}</div>
+  </div>;
+}

@@ -1,4 +1,4 @@
--- Crystal AI v0.1: user-owned structure/project metadata.
+-- Crystal AI v0.1.1: user-owned structure/project metadata.
 -- Create a PRIVATE Storage bucket named `crystal-files` in the Supabase dashboard before using Save.
 
 create extension if not exists pgcrypto;
@@ -34,6 +34,19 @@ create index if not exists projects_owner_updated_idx on public.projects(owner_i
 
 alter table public.structures enable row level security;
 alter table public.projects enable row level security;
+
+-- Idempotent policy reset: safe to rerun this migration during setup.
+drop policy if exists "owners read structures" on public.structures;
+drop policy if exists "owners insert structures" on public.structures;
+drop policy if exists "owners update structures" on public.structures;
+drop policy if exists "owners delete structures" on public.structures;
+drop policy if exists "owners read projects" on public.projects;
+drop policy if exists "owners insert projects" on public.projects;
+drop policy if exists "owners update projects" on public.projects;
+drop policy if exists "owners delete projects" on public.projects;
+drop policy if exists "users upload own crystal files" on storage.objects;
+drop policy if exists "users read own crystal files" on storage.objects;
+drop policy if exists "users delete own crystal files" on storage.objects;
 
 create policy "owners read structures" on public.structures for select to authenticated using (auth.uid() = owner_id);
 create policy "owners insert structures" on public.structures for insert to authenticated with check (auth.uid() = owner_id);

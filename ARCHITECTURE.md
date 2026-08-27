@@ -1,4 +1,4 @@
-# Crystal AI v0.1 architecture
+# Crystal AI v0.1.1 architecture
 
 ## Principle
 

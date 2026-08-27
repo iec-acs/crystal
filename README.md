@@ -1,8 +1,8 @@
-# Crystal AI v0.1
+# Crystal AI v0.1.1
 
 A browser-first crystallography workbench designed for deployment on Vercel with optional Supabase persistence and optional Gemini explanations.
 
-## v0.1 features
+## v0.1.1 features
 
 - Local CIF upload / drag-and-drop (the file is not uploaded automatically)
 - NGL 3D viewer with asymmetric-unit, unit-cell, and supercell modes
@@ -19,7 +19,7 @@ A browser-first crystallography workbench designed for deployment on Vercel with
 
 ## Scientific boundary
 
-Crystal AI v0.1 is a teaching/workbench MVP, not a refinement package. The XRD intensities use CIF coordinates/occupancies plus a simple atomic-number-based scattering proxy and optional isotropic displacement attenuation. Full form factors, complete space-group extinction logic, multiplicity treatment, preferred orientation, microstrain, instrumental broadening, and refinement are outside v0.1.
+Crystal AI v0.1.1 is a teaching/workbench MVP, not a refinement package. The XRD intensities use CIF coordinates/occupancies plus a simple atomic-number-based scattering proxy and optional isotropic displacement attenuation. Full form factors, complete space-group extinction logic, multiplicity treatment, preferred orientation, microstrain, instrumental broadening, and refinement are outside v0.1.1.
 
 If a CIF does not contain an explicit symmetry-operation loop, the local XRD helper uses lattice-centering rules only. NGL can still use crystallographic metadata for its own UNITCELL/SUPERCELL rendering.
 

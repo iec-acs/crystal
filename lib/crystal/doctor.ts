@@ -1,0 +1,20 @@
+import type { ParsedCif } from './types';
+import { cellVolume } from './math';
+
+export type Check = { label:string; state:'ok'|'warn'|'info'; value:string; detail:string };
+
+export function cifChecks(cif: ParsedCif): Check[] {
+  const occIssues=cif.atoms.filter(a=>Math.abs(a.occupancy-1)>.001).length;
+  const hasAdp=cif.atoms.some(a=>a.uIso!==undefined||a.bIso!==undefined);
+  const checks: Check[]=[
+    {label:'Unit cell', state:cif.cell?'ok':'warn', value:cif.cell?`${cellVolume(cif.cell).toFixed(2)} Å³`:'Missing', detail:cif.cell?'Six cell parameters parsed.':'Diffraction geometry requires a complete cell.'},
+    {label:'Space group', state:cif.spaceGroup?'ok':'warn', value:cif.spaceGroup||'Missing', detail:cif.spaceGroupNumber?`International Tables number ${cif.spaceGroupNumber}.`:'Hermann–Mauguin symbol if available.'},
+    {label:'Atomic sites', state:cif.atoms.length?'ok':'warn', value:`${cif.atoms.length}`, detail:cif.atoms.length?'Fractional-coordinate sites parsed.':'No atom-site fractional coordinates detected.'},
+    {label:'Symmetry ops', state:cif.symOps.length?'ok':'info', value:cif.symOps.length?`${cif.symOps.length}`:'Not explicit', detail:cif.symOps.length?'Explicit operations can be expanded locally.':'The app uses lattice centering only; full space-group expansion is not inferred in v0.1.'},
+    {label:'Occupancy', state:occIssues?'warn':'ok', value:occIssues?`${occIssues} non-unit`:'Unit/default', detail:occIssues?'Check partial occupancy/disorder before quantitative interpretation.':'No partial occupancy was detected in parsed sites.'},
+    {label:'Displacement', state:hasAdp?'ok':'info', value:hasAdp?'U/B present':'Not found', detail:hasAdp?'Isotropic displacement information can attenuate approximate XRD intensities.':'No isotropic displacement parameter was parsed.'},
+    {label:'R factor', state:cif.rFactor!==undefined?'ok':'info', value:cif.rFactor!==undefined?cif.rFactor.toFixed(4):'Not reported', detail:'A low R factor alone does not establish overall structure quality.'},
+    {label:'Temperature', state:cif.temperatureK!==undefined?'ok':'info', value:cif.temperatureK!==undefined?`${cif.temperatureK} K`:'Not reported', detail:'Measurement temperature can matter for cell dimensions and phase identity.'},
+  ];
+  return checks;
+}

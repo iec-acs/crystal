@@ -1,0 +1,186 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { parseCif } from '@/lib/crystal/cif';
+import { cellVolume, dSpacing } from '@/lib/crystal/math';
+import { powderPattern } from '@/lib/crystal/xrd';
+import { cifChecks } from '@/lib/crystal/doctor';
+import type { Reflection } from '@/lib/crystal/types';
+import { NglViewer } from './NglViewer';
+import { XrdChart } from './XrdChart';
+import { MillerPlane } from './MillerPlane';
+import { getSupabase, supabaseConfigured } from '@/lib/supabase/client';
+
+const DEFAULT_CIF=`data_NaCl
+_chemical_name_common 'Sodium chloride'
+_chemical_formula_sum 'Na Cl'
+_cell_length_a 5.6402
+_cell_length_b 5.6402
+_cell_length_c 5.6402
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_space_group_name_H-M_alt 'F m -3 m'
+_space_group_IT_number 225
+_diffrn_ambient_temperature 298
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+Na1 Na 0 0 0 1
+Cl1 Cl 0.5 0.5 0.5 1`;
+
+const tabs=['Structure','Symmetry','XRD + planes','CIF Doctor','Crystal AI'] as const;
+type Tab=typeof tabs[number];
+
+function fmt(v:number|undefined,d=3){return v===undefined?'—':v.toFixed(d)}
+
+export function CrystalWorkbench(){
+  const [cifText,setCifText]=useState(DEFAULT_CIF);
+  const [fileName,setFileName]=useState('NaCl example.cif');
+  const [tab,setTab]=useState<Tab>('Structure');
+  const [assembly,setAssembly]=useState<'AU'|'UNITCELL'|'SUPERCELL'>('UNITCELL');
+  const [repr,setRepr]=useState<'ball+stick'|'spacefill'|'licorice'>('ball+stick');
+  const [h,setH]=useState(1),[k,setK]=useState(1),[l,setL]=useState(1);
+  const [wavelength,setWavelength]=useState(1.5406);
+  const [maxTwoTheta,setMaxTwoTheta]=useState(70);
+  const [selected,setSelected]=useState<Reflection|undefined>();
+  const [question,setQuestion]=useState('Explain the selected reflection and what I should notice in the structure.');
+  const [answer,setAnswer]=useState('');
+  const [aiBusy,setAiBusy]=useState(false);
+  const [email,setEmail]=useState('');
+  const [user,setUser]=useState<User|null>(null);
+  const [cloudMessage,setCloudMessage]=useState('');
+
+  const cif=useMemo(()=>parseCif(cifText),[cifText]);
+  const checks=useMemo(()=>cifChecks(cif),[cif]);
+  const reflections=useMemo(()=>cif.cell?powderPattern(cif.cell,cif.atoms,cif.spaceGroup,cif.symOps,wavelength,maxTwoTheta):[],[cif,wavelength,maxTwoTheta]);
+  const matching=useMemo(()=>reflections.find(r=>r.h===h&&r.k===k&&r.l===l),[reflections,h,k,l]);
+
+  useEffect(()=>{if(matching)setSelected(matching)},[matching]);
+  useEffect(()=>{
+    const sb=getSupabase(); if(!sb)return;
+    sb.auth.getUser().then(({data})=>setUser(data.user));
+    const {data}=sb.auth.onAuthStateChange((_event,session)=>setUser(session?.user??null));
+    return()=>data.subscription.unsubscribe();
+  },[]);
+
+  const loadFile=async(file:File)=>{
+    if(!file.name.toLowerCase().endsWith('.cif')){setCloudMessage('Please choose a .cif file.');return;}
+    if(file.size>2_000_000){setCloudMessage('For v0.1, keep CIF files below 2 MB.');return;}
+    const text=await file.text();
+    setCifText(text);setFileName(file.name);setSelected(undefined);setTab('Structure');setCloudMessage('CIF loaded locally — nothing uploaded.');
+  };
+  const loadExample=async(name:'nacl'|'urea')=>{
+    const res=await fetch(`/examples/${name}.cif`);const text=await res.text();setCifText(text);setFileName(`${name}.cif`);setSelected(undefined);setTab('Structure');
+  };
+  const choosePeak=(r:Reflection)=>{setSelected(r);setH(r.h);setK(r.k);setL(r.l);};
+
+  const signIn=async()=>{
+    const sb=getSupabase();
+    if(!sb){setCloudMessage('Supabase is not configured. The scientific workbench still works locally.');return;}
+    if(!email.trim()){setCloudMessage('Enter an email address first.');return;}
+    const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.origin}});
+    setCloudMessage(error?error.message:'Magic-link email sent.');
+  };
+  const saveCloud=async()=>{
+    const sb=getSupabase(); if(!sb||!user){setCloudMessage('Sign in before saving.');return;}
+    const id=crypto.randomUUID(); const safe=fileName.replace(/[^a-zA-Z0-9._-]/g,'_'); const path=`${user.id}/${id}-${safe}`;
+    setCloudMessage('Saving…');
+    const blob=new Blob([cifText],{type:'chemical/x-cif'});
+    const up=await sb.storage.from('crystal-files').upload(path,blob,{contentType:'chemical/x-cif',upsert:false});
+    if(up.error){setCloudMessage(`Storage: ${up.error.message}`);return;}
+    const ins=await sb.from('structures').insert({
+      id,owner_id:user.id,name:cif.name||cif.dataName||fileName,formula:cif.formula||null,source_type:'upload',cif_storage_path:path,
+      space_group:cif.spaceGroup||null,crystal_system:cif.crystalSystem||null,
+      metadata_json:{cell:cif.cell,spaceGroupNumber:cif.spaceGroupNumber,atomSites:cif.atoms.length,symOps:cif.symOps.length}
+    });
+    if(ins.error){setCloudMessage(`Database: ${ins.error.message}`);return;}
+    const project=await sb.from('projects').insert({owner_id:user.id,title:cif.name||cif.dataName||fileName,structure_id:id,settings_json:{assembly,representation:repr,wavelength,hkl:[h,k,l]}});
+    setCloudMessage(project.error?`Project: ${project.error.message}`:'Saved structure and project to Supabase.');
+  };
+  const askAi=async()=>{
+    setAiBusy(true);setAnswer('');
+    try{
+      const context={
+        file:fileName,
+        cifReported:{name:cif.name,formula:cif.formula,cell:cif.cell,spaceGroup:cif.spaceGroup,spaceGroupNumber:cif.spaceGroupNumber,temperatureK:cif.temperatureK,atomSiteCount:cif.atoms.length,explicitSymmetryOperations:cif.symOps.length,rFactor:cif.rFactor},
+        appCalculated:{cellVolumeA3:cif.cell?cellVolume(cif.cell):undefined,selectedReflection:selected||matching||null,xrdBasis:'Approximate relative intensities using coordinates/occupancy and a simple atomic-number scattering proxy; not refinement-grade.',qualityChecks:checks},
+      };
+      const res=await fetch('/api/ai',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question,context})});
+      if(!res.ok){const j=await res.json().catch(()=>({error:'AI request failed'}));throw new Error(j.error||'AI request failed');}
+      const reader=res.body?.getReader(); if(!reader)throw new Error('No response stream.');
+      const decoder=new TextDecoder(); let text='';
+      while(true){const {done,value}=await reader.read();if(done)break;text+=decoder.decode(value,{stream:true});setAnswer(text);}
+    }catch(e){setAnswer(e instanceof Error?e.message:String(e));}finally{setAiBusy(false);}
+  };
+
+  const d=cif.cell&&!(h===0&&k===0&&l===0)?dSpacing(cif.cell,h,k,l):undefined;
+  const bragg=d&&wavelength/(2*d)<1?2*Math.asin(wavelength/(2*d))*180/Math.PI:undefined;
+  const okCount=checks.filter(c=>c.state==='ok').length;
+
+  return <main className="appShell">
+    <header className="hero">
+      <div><div className="eyebrow">I&amp;EC COMMUNITY TOOL · v0.1</div><h1>◆ Crystal AI</h1><p>Upload a CIF. Explore structure, symmetry, planes and powder diffraction. Ask AI to explain deterministic crystallographic results.</p></div>
+      <div className="heroStatus"><span className="liveDot"/> Browser-first crystallography<br/><small>{supabaseConfigured()?'Supabase ready':'Cloud optional'} · AI optional</small></div>
+    </header>
+
+    <section className="launchGrid">
+      <label className="dropZone" onDragOver={e=>{e.preventDefault();e.currentTarget.classList.add('drag')}} onDragLeave={e=>e.currentTarget.classList.remove('drag')} onDrop={e=>{e.preventDefault();e.currentTarget.classList.remove('drag');const f=e.dataTransfer.files?.[0];if(f)loadFile(f)}}>
+        <input type="file" accept=".cif,chemical/x-cif,text/plain" onChange={e=>{const f=e.target.files?.[0];if(f)loadFile(f)}}/>
+        <div className="dropIcon">⬆</div><div><b>Upload or drop a CIF</b><span>Parsed locally in your browser · max 2 MB for v0.1</span></div><em>Choose CIF</em>
+      </label>
+      <div className="quickStart"><span>Try a structure</span><button onClick={()=>loadExample('nacl')}>NaCl</button><button onClick={()=>loadExample('urea')}>Urea</button></div>
+    </section>
+
+    <section className="passport">
+      <div className="passportLead"><span className="miniLabel">ACTIVE STRUCTURE</span><h2>{cif.name||cif.dataName||fileName}</h2><p>{cif.formula||'Formula not reported'} · <b>{cif.spaceGroup||'space group not reported'}</b></p></div>
+      <div className="passportMetric"><span>Cell</span><b>{cif.cell?`${fmt(cif.cell.a)} × ${fmt(cif.cell.b)} × ${fmt(cif.cell.c)} Å`:'—'}</b></div>
+      <div className="passportMetric"><span>Sites</span><b>{cif.atoms.length}</b></div>
+      <div className="passportMetric"><span>CIF Doctor</span><b>{okCount}/{checks.length} checks present</b></div>
+      <div className="passportMetric accent"><span>Basis</span><b>CIF + local calculations</b></div>
+    </section>
+
+    <nav className="tabs">{tabs.map(t=><button key={t} className={tab===t?'active':''} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+
+    {tab==='Structure'&&<section className="workGrid">
+      <div className="card bigCard"><div className="cardHead"><div><span className="miniLabel">3D STRUCTURE</span><h3>Crystal packing viewer</h3></div><div className="controls"><select value={assembly} onChange={e=>setAssembly(e.target.value as any)}><option value="AU">Asymmetric unit</option><option value="UNITCELL">Unit cell</option><option value="SUPERCELL">Supercell</option></select><select value={repr} onChange={e=>setRepr(e.target.value as any)}><option value="ball+stick">Ball + stick</option><option value="spacefill">Space fill</option><option value="licorice">Licorice</option></select></div></div><NglViewer cifText={cifText} assembly={assembly} representation={repr}/><p className="finePrint">3D crystallographic assembly is rendered by NGL. “UNITCELL” and “SUPERCELL” depend on crystallographic information available in the CIF.</p></div>
+      <div className="stack">
+        <div className="card"><span className="miniLabel">CRYSTAL PASSPORT</span><div className="kv"><span>Formula</span><b>{cif.formula||'—'}</b><span>Space group</span><b>{cif.spaceGroup||'—'}</b><span>IT number</span><b>{cif.spaceGroupNumber??'—'}</b><span>Crystal system</span><b>{cif.crystalSystem||'not explicit'}</b><span>Temperature</span><b>{cif.temperatureK?`${cif.temperatureK} K`:'—'}</b><span>Cell volume</span><b>{cif.cell?`${cellVolume(cif.cell).toFixed(2)} Å³`:'—'}</b></div></div>
+        <div className="card colorCard"><span className="miniLabel">WHAT v0.1 KNOWS</span><h3>{cif.atoms.length?'Coordinates ready':'Coordinates missing'}</h3><p>{cif.symOps.length?`${cif.symOps.length} explicit symmetry operations are present.`:'No explicit symmetry loop is present. Some calculations use only lattice centering, so they are intentionally labeled approximate.'}</p><button className="softButton" onClick={()=>setTab('CIF Doctor')}>Inspect CIF quality →</button></div>
+      </div>
+    </section>}
+
+    {tab==='Symmetry'&&<section className="workGrid">
+      <div className="card bigCard"><div className="cardHead"><div><span className="miniLabel">SYMMETRY</span><h3>{cif.spaceGroup||'Space group unavailable'}</h3></div><span className="pill">{cif.symOps.length?`${cif.symOps.length} explicit ops`:'centering fallback'}</span></div>
+        {cif.symOps.length?<div className="symGrid">{cif.symOps.map((op,i)=><div className="symOp" key={`${op}-${i}`}><span>{i+1}</span><code>{op}</code></div>)}</div>:<div className="emptyState"><b>No explicit symmetry-operation loop in this CIF.</b><p>v0.1 does not invent the full operation set from a Hermann–Mauguin symbol. NGL may still use its own crystallographic assembly handling for display.</p></div>}
+      </div>
+      <div className="stack"><div className="card"><span className="miniLabel">ATOMIC SITES</span><div className="siteTable"><div className="siteRow head"><span>Site</span><span>x</span><span>y</span><span>z</span></div>{cif.atoms.slice(0,24).map((a,i)=><div className="siteRow" key={`${a.label}-${i}`}><b>{a.label} <i>{a.element}</i></b><span>{a.x.toFixed(3)}</span><span>{a.y.toFixed(3)}</span><span>{a.z.toFixed(3)}</span></div>)}</div>{cif.atoms.length>24&&<p className="finePrint">Showing first 24 of {cif.atoms.length} sites.</p>}</div></div>
+    </section>}
+
+    {tab==='XRD + planes'&&<section className="xrdLayout">
+      <div className="card"><div className="cardHead"><div><span className="miniLabel">POWDER XRD</span><h3>Click a peak → activate its Miller plane</h3></div><div className="controls"><select value={wavelength} onChange={e=>setWavelength(Number(e.target.value))}><option value={1.5406}>Cu Kα · 1.5406 Å</option><option value={0.71073}>Mo Kα · 0.71073 Å</option></select><select value={maxTwoTheta} onChange={e=>setMaxTwoTheta(Number(e.target.value))}><option>60</option><option>70</option><option>90</option></select></div></div>
+        {reflections.length?<XrdChart reflections={reflections} selected={selected} onSelect={choosePeak} maxTwoTheta={maxTwoTheta}/>:<div className="emptyState">A complete unit cell is required for diffraction geometry.</div>}
+        <div className="warningStrip">Approximate relative intensities: coordinate/occupancy based with a simple atomic-number scattering proxy. Not Rietveld/refinement-grade.</div>
+      </div>
+      <div className="planeSide"><div className="card"><span className="miniLabel">MILLER PLANE</span><div className="hklInputs"><label>h<input type="number" value={h} onChange={e=>setH(Number(e.target.value))}/></label><label>k<input type="number" value={k} onChange={e=>setK(Number(e.target.value))}/></label><label>l<input type="number" value={l} onChange={e=>setL(Number(e.target.value))}/></label></div>{cif.cell&&!(h===0&&k===0&&l===0)?<><MillerPlane cell={cif.cell} h={h} k={k} l={l}/><div className="reflectionStats"><div><span>d-spacing</span><b>{d?.toFixed(4)} Å</b></div><div><span>Bragg 2θ</span><b>{bragg!==undefined?`${bragg.toFixed(3)}°`:'outside range'}</b></div></div></>:<div className="emptyState">Choose a non-zero hkl and load a complete unit cell.</div>}</div>
+        <div className="card"><span className="miniLabel">SELECTED PEAK</span>{selected?<div className="selectedPeak"><b>({selected.h} {selected.k} {selected.l})</b><span>{selected.twoTheta.toFixed(3)}°</span><small>d = {selected.d.toFixed(4)} Å · Irel = {selected.intensity.toFixed(1)}</small><button className="softButton" onClick={()=>{setTab('Crystal AI');setQuestion(`Explain why the (${selected.h}${selected.k}${selected.l}) reflection appears at ${selected.twoTheta.toFixed(3)} degrees and what this Miller plane means.`)}}>Ask Crystal AI →</button></div>:<p className="muted">Click an XRD peak to link it here.</p>}</div>
+      </div>
+    </section>}
+
+    {tab==='CIF Doctor'&&<section className="doctorGrid">{checks.map(c=><div className={`doctorCard ${c.state}`} key={c.label}><div className="doctorIcon">{c.state==='ok'?'✓':c.state==='warn'?'!':'i'}</div><div><span>{c.label}</span><b>{c.value}</b><p>{c.detail}</p></div></div>)}<div className="doctorNote"><b>Know what the file knows.</b><p>CIF Doctor reports presence/absence and simple consistency signals. It does not replace crystallographic validation, refinement review, checkCIF, or expert assessment.</p></div></section>}
+
+    {tab==='Crystal AI'&&<section className="aiGrid">
+      <div className="card aiCard"><div className="aiOrb">AI</div><div><span className="miniLabel">CONTEXT-AWARE EXPLAINER</span><h3>Ask about the structure you actually loaded</h3><p>Crystal AI receives CIF-reported fields plus deterministic calculations from this page. It is instructed not to invent missing crystallographic facts.</p></div><textarea value={question} onChange={e=>setQuestion(e.target.value)} rows={4}/><div className="promptChips"><button onClick={()=>setQuestion('Explain this space group and what symmetry information is actually present in the CIF.')}>Explain symmetry</button><button onClick={()=>setQuestion('Is this CIF sufficient for an approximate powder XRD teaching simulation? What is missing?')}>Assess XRD readiness</button><button onClick={()=>setQuestion('Explain the unit-cell dimensions and what they imply geometrically.')}>Explain unit cell</button></div><button className="primaryButton" onClick={askAi} disabled={aiBusy}>{aiBusy?'Crystal AI is thinking…':'Ask Crystal AI'}</button></div>
+      <div className="card answerCard"><span className="miniLabel">ANSWER</span>{answer?<div className="aiAnswer">{answer}</div>:<div className="emptyState"><b>AI is optional.</b><p>Add <code>GOOGLE_GENERATIVE_AI_API_KEY</code> on Vercel or in <code>.env.local</code>. All crystallography tabs work without it.</p></div>}</div>
+    </section>}
+
+    <section className="cloudBar"><div><span className="miniLabel">SUPABASE · OPTIONAL</span><b>{user?`Signed in as ${user.email}`:'Local-first mode'}</b><small>{cloudMessage||'Your CIF stays local unless you explicitly save it.'}</small></div>{user?<><button className="cloudButton" onClick={saveCloud}>Save project</button><button className="ghostButton" onClick={()=>getSupabase()?.auth.signOut()}>Sign out</button></>:<><input placeholder="email for magic link" value={email} onChange={e=>setEmail(e.target.value)}/><button className="cloudButton" onClick={signIn}>Sign in</button></>}</section>
+
+    <footer><b>Crystal AI v0.1</b> · scientific teaching/workbench MVP · CIF parsing, XRD and Miller geometry run client-side · AI explanations are optional and must not be treated as crystallographic refinement.</footer>
+  </main>;
+}

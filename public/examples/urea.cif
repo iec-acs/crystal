@@ -1,0 +1,23 @@
+data_urea_teaching
+_chemical_name_common 'Urea teaching CIF'
+_chemical_formula_sum 'C H4 N2 O'
+_cell_length_a 5.565
+_cell_length_b 5.565
+_cell_length_c 4.684
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_space_group_name_H-M_alt 'P -4 2 1 m'
+_space_group_IT_number 113
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+C1 C 0 0 0.326 1
+O1 O 0 0 0.596 1
+N1 N 0.144 0.144 0.178 1
+H1 H 0.257 0.257 0.239 1
+H2 H 0.123 0.123 0.004 1

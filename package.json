@@ -1,0 +1,28 @@
+{
+  "name": "crystal-ai-v0.1",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "tsc --noEmit",
+    "qa:science": "bash scripts/science-qa.sh"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "4.0.54",
+    "@supabase/supabase-js": "2.112.4",
+    "ai": "7.0.83",
+    "next": "16.3.3",
+    "ngl": "2.4.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "zod": "4.1.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.9.0"
+  }
+}

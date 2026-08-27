@@ -80,7 +80,7 @@ export function CrystalWorkbench(){
 
   const loadFile=async(file:File)=>{
     if(!file.name.toLowerCase().endsWith('.cif')){setCloudMessage('Please choose a .cif file.');return;}
-    if(file.size>2_000_000){setCloudMessage('For v0.1.3, keep CIF files below 2 MB.');return;}
+    if(file.size>2_000_000){setCloudMessage('For v0.1.4, keep CIF files below 2 MB.');return;}
     const text=await file.text();
     setCifText(text);setFileName(file.name);setSelected(undefined);setTab('Structure');setCloudMessage('CIF loaded locally — nothing uploaded.');
   };
@@ -114,7 +114,7 @@ export function CrystalWorkbench(){
     const ins=await sb.from('structures').insert({
       id,owner_id:user.id,name:cif.name||cif.dataName||fileName,formula:cif.formula||null,source_type:'upload',cif_storage_path:path,
       space_group:cif.spaceGroup||null,crystal_system:cif.crystalSystem||null,
-      metadata_json:{cell:cif.cell,spaceGroupNumber:cif.spaceGroupNumber,atomSites:cif.atoms.length,symOps:cif.symOps.length}
+      metadata_json:{cell:cif.cell,spaceGroupNumber:cif.spaceGroupNumber,atomSites:cif.atoms.length,symOps:cif.symOps.length,symmetrySource:cif.symmetrySource}
     });
     if(ins.error){setCloudMessage(`Database: ${ins.error.message}`);return;}
     const project=await sb.from('projects').insert({owner_id:user.id,title:cif.name||cif.dataName||fileName,structure_id:id,settings_json:{assembly,representation:repr,wavelength,hkl:[h,k,l]}});
@@ -125,7 +125,7 @@ export function CrystalWorkbench(){
     try{
       const context={
         file:fileName,
-        cifReported:{name:cif.name,formula:cif.formula,cell:cif.cell,spaceGroup:cif.spaceGroup,spaceGroupNumber:cif.spaceGroupNumber,temperatureK:cif.temperatureK,atomSiteCount:cif.atoms.length,explicitSymmetryOperations:cif.symOps.length,rFactor:cif.rFactor},
+        cifReported:{name:cif.name,formula:cif.formula,cell:cif.cell,spaceGroup:cif.spaceGroup,spaceGroupNumber:cif.spaceGroupNumber,temperatureK:cif.temperatureK,atomSiteCount:cif.atoms.length,explicitSymmetryOperations:cif.symmetrySource==='explicit-cif'?cif.symOps.length:0,symmetryOperationCount:cif.symOps.length,symmetrySource:cif.symmetrySource,rFactor:cif.rFactor},
         appCalculated:{cellVolumeA3:cif.cell?cellVolume(cif.cell):undefined,selectedReflection:selected||matching||null,xrdBasis:'Approximate relative intensities using coordinates/occupancy and a simple atomic-number scattering proxy; not refinement-grade.',qualityChecks:checks},
       };
       const res=await fetch('/api/ai',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question,context})});
@@ -139,17 +139,23 @@ export function CrystalWorkbench(){
   const d=cif.cell&&!(h===0&&k===0&&l===0)?dSpacing(cif.cell,h,k,l):undefined;
   const bragg=d&&wavelength/(2*d)<1?2*Math.asin(wavelength/(2*d))*180/Math.PI:undefined;
   const okCount=checks.filter(c=>c.state==='ok').length;
+  const symmetryBadge=cif.symmetrySource==='explicit-cif'?`${cif.symOps.length} explicit ops`:cif.symmetrySource==='standard-setting'?`${cif.symOps.length} standard ops`:'centering fallback';
+  const symmetrySummary=cif.symmetrySource==='explicit-cif'
+    ?`${cif.symOps.length} symmetry operations were read directly from the CIF.`
+    :cif.symmetrySource==='standard-setting'
+      ?`${cif.symOps.length} operations were resolved locally from the verified standard setting${cif.spaceGroupNumber?` for IT #${cif.spaceGroupNumber}`:''}. The source CIF did not include an explicit operation loop.`
+      :'No explicit operation loop or verified standard-setting operation set is available. Calculations that need expansion use only lattice centering where applicable.';
 
   return <main className="appShell">
     <header className="hero">
-      <div><div className="eyebrow">I&amp;EC COMMUNITY TOOL · v0.1.3</div><h1>◆ Crystal AI</h1><p>Upload a CIF. Explore structure, symmetry, planes and powder diffraction. Ask AI to explain deterministic crystallographic results.</p></div>
+      <div><div className="eyebrow">I&amp;EC COMMUNITY TOOL · v0.1.4</div><h1>◆ Crystal AI</h1><p>Upload a CIF. Explore structure, symmetry, planes and powder diffraction. Ask AI to explain deterministic crystallographic results.</p></div>
       <div className="heroStatus"><span className="liveDot"/> Browser-first crystallography<br/><small>{supabaseConfigured()?'Supabase ready':'Cloud optional'} · AI optional</small></div>
     </header>
 
     <section className="launchGrid">
       <label className="dropZone" onDragOver={e=>{e.preventDefault();e.currentTarget.classList.add('drag')}} onDragLeave={e=>e.currentTarget.classList.remove('drag')} onDrop={e=>{e.preventDefault();e.currentTarget.classList.remove('drag');const f=e.dataTransfer.files?.[0];if(f)loadFile(f)}}>
         <input type="file" accept=".cif,chemical/x-cif,text/plain" onChange={e=>{const f=e.target.files?.[0];if(f)loadFile(f)}}/>
-        <div className="dropIcon">⬆</div><div><b>Upload or drop a CIF</b><span>Parsed locally in your browser · max 2 MB for v0.1.3</span></div><em>Choose CIF</em>
+        <div className="dropIcon">⬆</div><div><b>Upload or drop a CIF</b><span>Parsed locally in your browser · max 2 MB for v0.1.4</span></div><em>Choose CIF</em>
       </label>
       <div className="quickStart"><span>Try a structure</span><button onClick={()=>loadExample('nacl')}>NaCl</button><button onClick={()=>loadExample('urea')}>Urea</button></div>
     </section>
@@ -168,13 +174,17 @@ export function CrystalWorkbench(){
       <div className="card bigCard"><div className="cardHead"><div><span className="miniLabel">3D STRUCTURE</span><h3>Crystal packing viewer</h3></div><div className="controls"><select value={renderer} onChange={e=>setRenderer(e.target.value as any)}><option value="stable">Stable 3D · recommended</option><option value="ngl">NGL WebGL</option></select><select value={assembly} onChange={e=>setAssembly(e.target.value as any)}><option value="AU">Asymmetric unit</option><option value="UNITCELL">Unit cell</option><option value="SUPERCELL">2×2×2 packing</option></select><select value={repr} onChange={e=>setRepr(e.target.value as any)}><option value="ball+stick">Ball + stick</option><option value="spacefill">Space fill</option><option value="licorice">Licorice</option></select></div></div>{renderer==='stable'?<StableCrystalViewer cifText={cifText} assembly={assembly} representation={repr}/>:<NglViewer cifText={cifText} assembly={assembly} representation={repr}/>}<p className="finePrint">Stable 3D is a dependency-free projected 3D viewer and is the default for reliability. NGL WebGL remains available as an optional renderer. Packing coordinates are expanded deterministically from the symmetry information available to the app.</p></div>
       <div className="stack">
         <div className="card"><span className="miniLabel">CRYSTAL PASSPORT</span><div className="kv"><span>Formula</span><b>{cif.formula||'—'}</b><span>Space group</span><b>{cif.spaceGroup||'—'}</b><span>IT number</span><b>{cif.spaceGroupNumber??'—'}</b><span>Crystal system</span><b>{cif.crystalSystem||'not explicit'}</b><span>Temperature</span><b>{cif.temperatureK?`${cif.temperatureK} K`:'—'}</b><span>Cell volume</span><b>{cif.cell?`${cellVolume(cif.cell).toFixed(2)} Å³`:'—'}</b></div></div>
-        <div className="card colorCard"><span className="miniLabel">WHAT v0.1.3 KNOWS</span><h3>{cif.atoms.length?'Coordinates ready':'Coordinates missing'}</h3><p>{cif.symOps.length?`${cif.symOps.length} explicit symmetry operations are present.`:'No explicit symmetry loop is present. Some calculations use only lattice centering, so they are intentionally labeled approximate.'}</p><button className="softButton" onClick={()=>setTab('CIF Doctor')}>Inspect CIF quality →</button></div>
+        <div className="card colorCard"><span className="miniLabel">WHAT v0.1.4 KNOWS</span><h3>{cif.atoms.length?'Coordinates ready':'Coordinates missing'}</h3><p>{symmetrySummary}</p><button className="softButton" onClick={()=>setTab('Symmetry')}>Inspect symmetry →</button></div>
       </div>
     </section>}
 
     {tab==='Symmetry'&&<section className="workGrid">
-      <div className="card bigCard"><div className="cardHead"><div><span className="miniLabel">SYMMETRY</span><h3>{cif.spaceGroup||'Space group unavailable'}</h3></div><span className="pill">{cif.symOps.length?`${cif.symOps.length} explicit ops`:'centering fallback'}</span></div>
-        {cif.symOps.length?<div className="symGrid">{cif.symOps.map((op,i)=><div className="symOp" key={`${op}-${i}`}><span>{i+1}</span><code>{op}</code></div>)}</div>:<div className="emptyState"><b>No explicit symmetry-operation loop in this CIF.</b><p>v0.1.3 does not invent the full operation set from a Hermann–Mauguin symbol. NGL may still use its own crystallographic assembly handling for display.</p></div>}
+      <div className="card bigCard"><div className="cardHead"><div><span className="miniLabel">SYMMETRY</span><h3>{cif.spaceGroup||'Space group unavailable'}</h3></div><span className="pill">{symmetryBadge}</span></div>
+        {cif.symOps.length?<>
+          <div className={`symSource ${cif.symmetrySource}`}><b>{cif.symmetrySource==='explicit-cif'?'CIF-reported operations':'Standard-setting resolver'}</b><span>{symmetrySummary}</span></div>
+          <div className="symGrid">{cif.symOps.slice(0,24).map((op,i)=><div className="symOp" key={`${op}-${i}`}><span>{i+1}</span><code>{op}</code></div>)}</div>
+          {cif.symOps.length>24&&<details className="symMore"><summary>Show remaining {cif.symOps.length-24} operations</summary><div className="symGrid">{cif.symOps.slice(24).map((op,i)=><div className="symOp" key={`${op}-${i+24}`}><span>{i+25}</span><code>{op}</code></div>)}</div></details>}
+        </>:<div className="emptyState"><b>Full operation set is not resolved for this setting.</b><p>{symmetrySummary}</p><p>Crystal AI intentionally avoids guessing when a Hermann–Mauguin symbol or IT number could be ambiguous in origin/axis setting. Uploading a CIF with an explicit symmetry-operation loop remains the highest-confidence path.</p></div>}
       </div>
       <div className="stack"><div className="card"><span className="miniLabel">ATOMIC SITES</span><div className="siteTable"><div className="siteRow head"><span>Site</span><span>x</span><span>y</span><span>z</span></div>{cif.atoms.slice(0,24).map((a,i)=><div className="siteRow" key={`${a.label}-${i}`}><b>{a.label} <i>{a.element}</i></b><span>{a.x.toFixed(3)}</span><span>{a.y.toFixed(3)}</span><span>{a.z.toFixed(3)}</span></div>)}</div>{cif.atoms.length>24&&<p className="finePrint">Showing first 24 of {cif.atoms.length} sites.</p>}</div></div>
     </section>}
@@ -198,6 +208,6 @@ export function CrystalWorkbench(){
 
     <section className="cloudBar"><div><span className="miniLabel">SUPABASE · OPTIONAL</span><b>{user?`Signed in as ${user.email}`:'Local-first mode'}</b><small>{cloudMessage||'Your CIF stays local unless you explicitly save it.'}</small></div>{user?<><button className="cloudButton" onClick={saveCloud}>Save project</button><button className="ghostButton" onClick={()=>getSupabase()?.auth.signOut()}>Sign out</button></>:<><input placeholder="email for magic link" value={email} onChange={e=>setEmail(e.target.value)}/><button className="cloudButton" onClick={signIn}>Sign in</button></>}</section>
 
-    <footer><b>Crystal AI v0.1.3</b> · scientific teaching/workbench MVP · CIF parsing, XRD and Miller geometry run client-side · AI explanations are optional and must not be treated as crystallographic refinement.</footer>
+    <footer><b>Crystal AI v0.1.4</b> · scientific teaching/workbench MVP · CIF parsing, XRD and Miller geometry run client-side · AI explanations are optional and must not be treated as crystallographic refinement.</footer>
   </main>;
 }

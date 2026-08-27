@@ -1,3 +1,5 @@
+import type { SymmetrySource } from './spacegroup';
+
 export type Vec3 = [number, number, number];
 
 export type Cell = {
@@ -35,6 +37,7 @@ export type ParsedCif = {
   rFactor?: number;
   atoms: AtomSite[];
   symOps: string[];
+  symmetrySource: SymmetrySource;
   rawTags: Record<string, string>;
   warnings: string[];
 };

@@ -1,4 +1,5 @@
 import type { AtomSite, Cell, ParsedCif } from './types';
+import { resolveSymmetryOperations } from './spacegroup';
 
 const unquote = (s: string) => {
   const t = s.trim();
@@ -152,12 +153,16 @@ export function parseCif(text: string): ParsedCif {
     if (symI >= 0) for (const row of loop.rows) if (row[symI]) symOps.push(unquote(row[symI]));
   }
 
+  const sgNumber = cifNumber(pick(tags, '_space_group_it_number', '_symmetry_int_tables_number'));
+  const spaceGroup = pick(tags, '_space_group_name_h-m_alt', '_symmetry_space_group_name_h-m', '_space_group.name_h-m_alt');
+  const resolvedSymmetry = resolveSymmetryOperations(symOps, sgNumber, spaceGroup);
+
   const warnings: string[] = [];
   if (!cell) warnings.push('Complete unit-cell parameters were not found.');
   if (!atoms.length) warnings.push('No fractional atomic sites were found.');
-  if (!symOps.length) warnings.push('No explicit symmetry-operation loop was found; v0.1.2 falls back to lattice-centering rules for some calculations.');
+  if (resolvedSymmetry.source === 'standard-setting') warnings.push(`No explicit symmetry-operation loop was found; ${resolvedSymmetry.note}`);
+  if (resolvedSymmetry.source === 'centering-only') warnings.push('No explicit symmetry-operation loop or locally verified standard-setting operation set was found; lattice-centering fallback is used for some calculations.');
 
-  const sgNumber = cifNumber(pick(tags, '_space_group_it_number', '_symmetry_int_tables_number'));
   const explicitSystem = pick(tags, '_space_group_crystal_system', '_symmetry_cell_setting');
   const inferredSystem = sgNumber === undefined ? undefined : sgNumber <= 2 ? 'triclinic' : sgNumber <= 15 ? 'monoclinic' : sgNumber <= 74 ? 'orthorhombic' : sgNumber <= 142 ? 'tetragonal' : sgNumber <= 167 ? 'trigonal' : sgNumber <= 194 ? 'hexagonal' : sgNumber <= 230 ? 'cubic' : undefined;
 
@@ -166,7 +171,7 @@ export function parseCif(text: string): ParsedCif {
     name: pick(tags, '_chemical_name_common', '_chemical_name_systematic'),
     formula: pick(tags, '_chemical_formula_sum', '_chemical_formula_structural'),
     cell,
-    spaceGroup: pick(tags, '_space_group_name_h-m_alt', '_symmetry_space_group_name_h-m', '_space_group.name_h-m_alt'),
+    spaceGroup,
     spaceGroupNumber: sgNumber,
     crystalSystem: explicitSystem || inferredSystem,
     temperatureK: cifNumber(pick(tags, '_diffrn_ambient_temperature', '_cell_measurement_temperature')),
@@ -174,7 +179,8 @@ export function parseCif(text: string): ParsedCif {
     z: cifNumber(pick(tags, '_cell_formula_units_z')),
     rFactor: cifNumber(pick(tags, '_refine_ls_r_factor_gt', '_refine_ls_r_factor_all')),
     atoms,
-    symOps: Array.from(new Set(symOps)),
+    symOps: resolvedSymmetry.operations,
+    symmetrySource: resolvedSymmetry.source,
     rawTags: tags,
     warnings,
   };
